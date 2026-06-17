@@ -7,7 +7,9 @@ import {
   formatCountdown,
   getLocalMapRotation,
   LOCAL_ROTATION_SLOT_MINUTES,
-  minutesUntilRangeEnd,
+  millisecondsUntilRangeEnd,
+  secondsUntilRangeEnd,
+  type RotationEntry,
   type RotationResponse
 } from '../../shared/mapRotation';
 import { getApexMapByName } from '../../shared/mapConfig';
@@ -22,6 +24,12 @@ const FULL_WINDOW_WIDTH = 360;
 const FULL_WINDOW_HEIGHT = 260;
 const COMPACT_WINDOW_WIDTH = 300;
 const COMPACT_WINDOW_HEIGHT = 96;
+
+type MapDisplayState = {
+  current?: RotationEntry;
+  next?: RotationEntry;
+  rotationError: string | null;
+};
 
 type LanguageCopy = {
   appTitle: string;
@@ -170,6 +178,12 @@ export function App(): JSX.Element {
     error: null,
     isStale: false
   });
+  const [displayedMap, setDisplayedMap] = useState<MapDisplayState>({
+    current: undefined,
+    next: undefined,
+    rotationError: null
+  });
+  const [mapTransitionTarget, setMapTransitionTarget] = useState<MapDisplayState | null>(null);
   const [rankedStats, setRankedStats] = useState<RankedStatsResponse>({
     data: null,
     error: null,
@@ -182,21 +196,28 @@ export function App(): JSX.Element {
   const [isShrinkingToCompact, setIsShrinkingToCompact] = useState(false);
   const [showExpandedChrome, setShowExpandedChrome] = useState(true);
   const [dockPeekEdge, setDockPeekEdge] = useState<'left' | 'right' | null>(null);
-  const [clockAnimationKey, setClockAnimationKey] = useState(0);
   const [shortcutStatus, setShortcutStatus] = useState<'created' | 'failed' | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [activePageIndex, setActivePageIndex] = useState(0);
   const isDraggingRef = useRef(false);
   const animatingRef = useRef(false);
+  const displayedMapRef = useRef<MapDisplayState>({
+    current: undefined,
+    next: undefined,
+    rotationError: null
+  });
+  const mapTransitionRef = useRef<gsap.core.Timeline | null>(null);
+  const pendingMapDisplayRef = useRef<MapDisplayState | null>(null);
   const lastAnimatedBoundsRef = useRef<{ width: number; height: number } | null>(null);
   const lastPageSwitchAtRef = useRef(0);
   const shellRef = useRef<HTMLElement>(null);
   const t = LANGUAGE_COPY[language];
 
-  const loadRotation = useCallback(async (force = false, animateClock = false) => {
-    if (animateClock) {
-      setClockAnimationKey((key) => key + 1);
-    }
+  useEffect(() => {
+    displayedMapRef.current = displayedMap;
+  }, [displayedMap]);
+
+  const loadRotation = useCallback(async (force = false) => {
     setIsMapLoading(true);
     try {
       const next = await getMapRotation(force);
@@ -228,9 +249,9 @@ export function App(): JSX.Element {
     }
   }, [t.rankedStatsRefreshErrorMessage]);
 
-  const refreshAll = useCallback(async (force = false, animateClock = false) => {
+  const refreshAll = useCallback(async (force = false) => {
     await Promise.allSettled([
-      loadRotation(force, animateClock),
+      loadRotation(force),
       loadRankedStats(force)
     ]);
   }, [loadRotation, loadRankedStats]);
@@ -244,14 +265,15 @@ export function App(): JSX.Element {
   useEffect(() => window.apexMap?.onDockPeekChange(setDockPeekEdge), []);
 
   useEffect(() => {
-    void refreshAll(true, true);
+    void refreshAll(true);
     const refreshId = window.setInterval(() => {
       void refreshAll(false);
     }, REFRESH_INTERVAL_MS);
-    const tickId = window.setInterval(() => setNow(new Date()), 30_000);
+    const tickId = window.setInterval(() => setNow(new Date()), 1_000);
     return () => {
       window.clearInterval(refreshId);
       window.clearInterval(tickId);
+      mapTransitionRef.current?.kill();
     };
   }, [refreshAll]);
 
@@ -265,20 +287,312 @@ export function App(): JSX.Element {
     };
   }, [isCompact]);
 
+  useEffect(() => {
+    const latestMapDisplay = getMapDisplayState(rotation);
+    const previousMapDisplay = displayedMapRef.current;
+    const currentChanged = !isSameRotationEntry(previousMapDisplay.current, latestMapDisplay.current);
+    const canAnimateMapTransition = activePageIndex === 0 && !animatingRef.current;
+
+    if (
+      !previousMapDisplay.current ||
+      !latestMapDisplay.current ||
+      !currentChanged ||
+      !canAnimateMapTransition
+    ) {
+      if (!isSameMapDisplayState(previousMapDisplay, latestMapDisplay)) {
+        setDisplayedMap(latestMapDisplay);
+      }
+      if (!latestMapDisplay.current && mapTransitionTarget) {
+        setMapTransitionTarget(null);
+        pendingMapDisplayRef.current = null;
+      }
+      return;
+    }
+
+    const alreadyQueued = pendingMapDisplayRef.current;
+    if (alreadyQueued && isSameMapDisplayState(alreadyQueued, latestMapDisplay)) {
+      return;
+    }
+
+    pendingMapDisplayRef.current = latestMapDisplay;
+    setMapTransitionTarget(latestMapDisplay);
+  }, [activePageIndex, mapTransitionTarget, rotation, showExpandedChrome]);
+
   const countdown = useMemo(() => {
     if (!rotation.data) return rotation.error ? t.loadFailed : t.fetching;
-    const minutes = minutesUntilRangeEnd(now, rotation.data.current.start, rotation.data.current.end);
-    return formatCountdown(minutes, language);
+    const seconds = secondsUntilRangeEnd(now, rotation.data.current.start, rotation.data.current.end);
+    return formatCountdown(seconds, language);
   }, [language, now, rotation.data, rotation.error, t.fetching, t.loadFailed]);
 
-  const countdownMinutes = useMemo(() => {
+  const countdownMilliseconds = useMemo(() => {
     if (!rotation.data) return null;
-    return minutesUntilRangeEnd(now, rotation.data.current.start, rotation.data.current.end);
+    return millisecondsUntilRangeEnd(now, rotation.data.current.start, rotation.data.current.end);
   }, [now, rotation.data]);
 
-  const current = rotation.data?.current;
-  const next = rotation.data?.upcoming[0];
+  useEffect(() => {
+    if (!rotation.data?.current || isMapLoading) return;
+
+    const remainingMs = millisecondsUntilRangeEnd(
+      now,
+      rotation.data.current.start,
+      rotation.data.current.end
+    );
+
+    if (remainingMs > 0) return;
+
+    void loadRotation(false);
+  }, [isMapLoading, loadRotation, now, rotation.data]);
+
+  useEffect(() => {
+    if (!mapTransitionTarget?.current || !pendingMapDisplayRef.current || !shellRef.current) return;
+
+    const shell = shellRef.current;
+    let transitionSettled = false;
+    const currentCard = shell.querySelector('[data-map-current-card]') as HTMLElement | null;
+    const currentCopy = shell.querySelector('[data-map-current-copy]') as HTMLElement | null;
+    const currentCountdown = shell.querySelector('.countdown-clock') as HTMLElement | null;
+    const compactTransitionBg = shell.querySelector('[data-map-compact-transition-bg]') as HTMLElement | null;
+    const compactTransitionCopy = shell.querySelector('[data-map-compact-transition-copy]') as HTMLElement | null;
+    const previewCard = shell.querySelector('[data-map-preview-card]') as HTMLElement | null;
+    const previewCopy = shell.querySelector('[data-map-preview-copy]') as HTMLElement | null;
+    const transitionLayer = shell.querySelector('[data-map-transition-layer]') as HTMLElement | null;
+    const transitionScrim = shell.querySelector('[data-map-transition-scrim]') as HTMLElement | null;
+    const transitionCopy = shell.querySelector('[data-map-transition-copy]') as HTMLElement | null;
+
+    if (!currentCard) {
+      const pendingMapDisplay = pendingMapDisplayRef.current;
+      pendingMapDisplayRef.current = null;
+      setMapTransitionTarget(null);
+      if (pendingMapDisplay) {
+        setDisplayedMap(pendingMapDisplay);
+      }
+      return;
+    }
+
+    mapTransitionRef.current?.kill();
+
+    const settlePendingMapDisplay = (): void => {
+      const pendingMapDisplay = pendingMapDisplayRef.current;
+      pendingMapDisplayRef.current = null;
+      transitionSettled = true;
+      setMapTransitionTarget(null);
+      if (pendingMapDisplay) {
+        setDisplayedMap(pendingMapDisplay);
+      }
+    };
+
+    if (!showExpandedChrome) {
+      if (!currentCopy || !compactTransitionBg || !compactTransitionCopy) {
+        settlePendingMapDisplay();
+        return;
+      }
+
+      const compactElements = [
+        currentCard,
+        currentCopy,
+        currentCountdown,
+        compactTransitionBg,
+        compactTransitionCopy
+      ].filter(Boolean);
+      const cleanupCompact = (): void => {
+        gsap.set(compactElements, {
+          clearProps: 'transform,opacity,visibility,transformOrigin'
+        });
+      };
+
+      gsap.set(currentCard, {
+        force3D: true,
+        transformOrigin: 'center center',
+        y: 0,
+        scale: 1,
+        autoAlpha: 1
+      });
+      if (currentCopy) {
+        gsap.set(currentCopy, {
+          force3D: true,
+          y: 0,
+          autoAlpha: 1
+        });
+      }
+      gsap.set(compactTransitionCopy, {
+        force3D: true,
+        y: 6,
+        autoAlpha: 0
+      });
+      gsap.set(compactTransitionBg, {
+        autoAlpha: 0
+      });
+
+      mapTransitionRef.current = gsap.timeline({
+        defaults: { overwrite: 'auto' },
+        onComplete: () => {
+          cleanupCompact();
+          flushSync(() => {
+            settlePendingMapDisplay();
+          });
+          mapTransitionRef.current = null;
+        }
+      });
+
+      mapTransitionRef.current
+        .to(currentCopy, {
+          y: -4,
+          autoAlpha: 0,
+          duration: 0.18,
+          ease: 'sine.inOut'
+        }, 0)
+        .to(compactTransitionBg, {
+          autoAlpha: 1,
+          duration: 0.2,
+          ease: 'sine.out'
+        }, 0)
+        .to(compactTransitionCopy, {
+          y: 0,
+          autoAlpha: 1,
+          duration: 0.2,
+          ease: 'power2.out'
+        }, 0)
+        .to(currentCountdown, {
+          scale: 0.985,
+          duration: 0.18,
+          ease: 'sine.inOut',
+          yoyo: true,
+          repeat: 1
+        }, 0);
+
+      return () => {
+        mapTransitionRef.current?.kill();
+        mapTransitionRef.current = null;
+        if (!transitionSettled && pendingMapDisplayRef.current) {
+          settlePendingMapDisplay();
+        }
+        cleanupCompact();
+      };
+    }
+
+    if (!previewCard || !previewCopy || !transitionLayer || !transitionScrim || !transitionCopy) {
+      const pendingMapDisplay = pendingMapDisplayRef.current;
+      pendingMapDisplayRef.current = null;
+      setMapTransitionTarget(null);
+      if (pendingMapDisplay) {
+        setDisplayedMap(pendingMapDisplay);
+      }
+      return;
+    }
+
+    const cleanup = (): void => {
+      gsap.set([currentCard, previewCard, previewCopy, transitionLayer, transitionScrim, transitionCopy], {
+        clearProps: 'transform,opacity,visibility,transformOrigin'
+      });
+    };
+
+    gsap.set(currentCard, {
+      force3D: true,
+      transformOrigin: 'center top',
+      x: 0,
+      y: 0,
+      scale: 1,
+      autoAlpha: 1
+    });
+    gsap.set(previewCard, {
+      force3D: true,
+      transformOrigin: 'center top',
+      y: 50,
+      scale: 0.965,
+      autoAlpha: 0.72
+    });
+    gsap.set(previewCopy, {
+      force3D: true,
+      y: 6,
+      autoAlpha: 0.7
+    });
+    gsap.set(transitionLayer, {
+      force3D: true,
+      transformOrigin: 'center top',
+      y: 16,
+      scale: 1.008,
+      autoAlpha: 0
+    });
+    gsap.set(transitionScrim, {
+      autoAlpha: 0.86
+    });
+    gsap.set(transitionCopy, {
+      force3D: true,
+      y: 12,
+      autoAlpha: 0
+    });
+
+    mapTransitionRef.current = gsap.timeline({
+      defaults: { overwrite: 'auto' },
+      onComplete: () => {
+        flushSync(() => {
+          settlePendingMapDisplay();
+        });
+        cleanup();
+        mapTransitionRef.current = null;
+      }
+    });
+
+    mapTransitionRef.current
+      .to(currentCard, {
+        y: -8,
+        scale: 0.986,
+        autoAlpha: 0,
+        duration: 0.36,
+        ease: 'sine.in'
+      }, 0)
+      .to(previewCard, {
+        y: 42,
+        scale: 1,
+        autoAlpha: 1,
+        duration: 0.46,
+        ease: 'power3.out'
+      }, 0)
+      .to(previewCopy, {
+        y: 0,
+        autoAlpha: 1,
+        duration: 0.32,
+        ease: 'power2.out'
+      }, 0.06)
+      .to(transitionLayer, {
+        y: 0,
+        scale: 1,
+        autoAlpha: 1,
+        duration: 0.44,
+        ease: 'power2.out'
+      }, 0.1)
+      .to(transitionScrim, {
+        autoAlpha: 1,
+        duration: 0.22,
+        ease: 'sine.out'
+      }, 0.12)
+      .to(transitionCopy, {
+        y: 0,
+        autoAlpha: 1,
+        duration: 0.28,
+        ease: 'power2.out'
+      }, 0.16);
+
+    return () => {
+      mapTransitionRef.current?.kill();
+      mapTransitionRef.current = null;
+      if (!transitionSettled && pendingMapDisplayRef.current) {
+        settlePendingMapDisplay();
+      }
+      cleanup();
+    };
+  }, [mapTransitionTarget, showExpandedChrome]);
+
+  const current = displayedMap.current;
+  const next = displayedMap.next;
   const currentMapClass = current ? getCurrentMapClass(current.map) : '';
+  const nextMapClass = next ? getCurrentMapClass(next.map) : '';
+  const transitionNextMapClass = mapTransitionTarget?.next
+    ? getCurrentMapClass(mapTransitionTarget.next.map)
+    : '';
+  const transitionCurrentMapClass = mapTransitionTarget?.current
+    ? getCurrentMapClass(mapTransitionTarget.current.map)
+    : '';
   const canControlWindow = Boolean(window.apexMap);
   const compactShellActive = isCompact || isShrinkingToCompact;
   const isRefreshing = isMapLoading || isRankedStatsLoading;
@@ -313,7 +627,7 @@ export function App(): JSX.Element {
 
     const titlebar = shell.querySelector('.titlebar') as HTMLElement | null;
     const pagesViewport = shell.querySelector('.pages-viewport') as HTMLElement | null;
-    const nextPanel = activePagePanel?.querySelector('.next-panel') as HTMLElement | null;
+    const nextPanel = activePagePanel?.querySelector('.stack-preview-card') as HTMLElement | null;
     const statusbar = shell.querySelector('.statusbar') as HTMLElement | null;
     const countdownClock = activePagePanel?.querySelector('.countdown-clock') as HTMLElement | null;
     const heading = activePagePanel?.querySelector('h1, h2') as HTMLElement | null;
@@ -629,15 +943,19 @@ export function App(): JSX.Element {
             isActive={activePageIndex === 0}
             current={current}
             currentMapClass={currentMapClass}
+            nextMapClass={nextMapClass}
+            transitionNextMapClass={transitionNextMapClass}
             next={next}
-            rotationError={rotation.error}
+            transitionNext={mapTransitionTarget?.next}
+            transitionCurrent={mapTransitionTarget?.current}
+            transitionCurrentMapClass={transitionCurrentMapClass}
+            rotationError={displayedMap.rotationError}
             language={language}
             showExpandedChrome={showExpandedChrome}
             copy={t}
             countdown={
               <CountdownClock
-                animationKey={clockAnimationKey}
-                minutes={countdownMinutes}
+                remainingMs={countdownMilliseconds}
                 fallback={countdown}
                 ariaLabel={t.countdownAria(countdown)}
                 language={language}
@@ -692,7 +1010,7 @@ export function App(): JSX.Element {
             className="refresh-button"
             title={t.refreshMapData}
             onClick={() => {
-              void refreshAll(true, true);
+              void refreshAll(true);
             }}
           >
             <RefreshCw className={isRefreshing ? 'spinning' : ''} size={14} />
@@ -725,37 +1043,67 @@ export function App(): JSX.Element {
 }
 
 function CountdownClock({
-  animationKey,
-  minutes,
+  remainingMs,
   fallback,
   ariaLabel,
   language,
   onDoubleClick
 }: {
-  animationKey: number;
-  minutes: number | null;
+  remainingMs: number | null;
   fallback: string;
   ariaLabel: string;
   language: DisplayLanguage;
   onDoubleClick?: () => void;
 }): JSX.Element {
+  const progressRef = useRef<SVGCircleElement>(null);
+  const glowRef = useRef<SVGCircleElement>(null);
+  const labelRef = useRef<HTMLElement>(null);
+  const deadlineRef = useRef<number | null>(null);
   const radius = 40;
   const circumference = 2 * Math.PI * radius;
-  const remainingRatio =
-    minutes === null ? 0 : Math.max(0, Math.min(1, minutes / LOCAL_ROTATION_SLOT_MINUTES));
-  const dashOffset = circumference * (1 - remainingRatio);
-  const startColor = '#35bf8d';
-  const progressColor = getCountdownColor(remainingRatio);
-  const startColorRgb = colorToRgbChannels(startColor);
-  const targetColorRgb = colorToRgbChannels(progressColor);
-  const progressStyle = {
-    '--countdown-start-offset': '0px',
-    '--countdown-target-offset': `${dashOffset}px`,
-    '--countdown-start-color': startColor,
-    '--countdown-target-color': progressColor,
-    '--countdown-start-color-rgb': startColorRgb,
-    '--countdown-target-color-rgb': targetColorRgb
-  } as CSSProperties;
+
+  useEffect(() => {
+    deadlineRef.current = remainingMs === null ? null : performance.now() + remainingMs;
+  }, [remainingMs]);
+
+  useEffect(() => {
+    const progress = progressRef.current;
+    const glow = glowRef.current;
+    const label = labelRef.current;
+    if (!progress || !glow) return;
+
+    let rafId = 0;
+    const totalMs = LOCAL_ROTATION_SLOT_MINUTES * 60 * 1000;
+    let lastLabel = '';
+
+    const render = (): void => {
+      const deadline = deadlineRef.current;
+      const ms = deadline === null ? 0 : Math.max(0, deadline - performance.now());
+      const ratio = deadline === null ? 0 : Math.max(0, Math.min(1, ms / totalMs));
+      const dashOffset = circumference * (1 - ratio);
+      const progressColor = getCountdownColor(ratio);
+      const seconds = Math.ceil(ms / 1000);
+      const nextLabel = deadline === null ? fallback : formatCompactCountdown(seconds, language);
+
+      progress.style.strokeDashoffset = `${dashOffset}`;
+      glow.style.strokeDashoffset = `${dashOffset}`;
+      progress.style.stroke = progressColor;
+      glow.style.stroke = progressColor;
+
+      if (label && nextLabel !== lastLabel) {
+        label.textContent = nextLabel;
+        lastLabel = nextLabel;
+      }
+
+      rafId = window.requestAnimationFrame(render);
+    };
+
+    render();
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [circumference, fallback, language]);
 
   return (
     <div
@@ -766,33 +1114,33 @@ function CountdownClock({
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle className="countdown-track" cx="50" cy="50" r={radius} />
         <circle
-          className="countdown-glow countdown-glow-animated"
-          key={`${animationKey}-glow`}
+          ref={glowRef}
+          className="countdown-glow"
           cx="50"
           cy="50"
           r={radius}
           strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-          style={progressStyle}
+          strokeDashoffset={circumference}
         />
         <circle
-          className="countdown-progress countdown-progress-animated"
-          key={animationKey}
+          ref={progressRef}
+          className="countdown-progress"
           cx="50"
           cy="50"
           r={radius}
           strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-          style={progressStyle}
+          strokeDashoffset={circumference}
         />
       </svg>
-      <strong>{minutes === null ? '--' : formatCompactCountdown(minutes, language)}</strong>
+      <strong ref={labelRef}>{remainingMs === null ? fallback : formatCompactCountdown(Math.ceil(remainingMs / 1000), language)}</strong>
     </div>
   );
 }
 
-function formatCompactCountdown(minutes: number, language: DisplayLanguage): string {
-  if (minutes <= 0) return language === 'zh' ? '0分' : '0m';
+function formatCompactCountdown(seconds: number, language: DisplayLanguage): string {
+  if (seconds <= 0) return language === 'zh' ? '0秒' : '0s';
+  if (seconds < 60) return language === 'zh' ? `${seconds}秒` : `${seconds}s`;
+  const minutes = Math.ceil(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const mins = minutes % 60;
   if (language === 'zh') {
@@ -821,19 +1169,6 @@ function mixColor(low: string, high: string, ratio: number): string {
   return `rgb(${mixed[0]}, ${mixed[1]}, ${mixed[2]})`;
 }
 
-function colorToRgbChannels(color: string): string {
-  if (color.startsWith('#')) {
-    return hexToRgb(color).join(', ');
-  }
-
-  const matched = color.match(/\d+/g);
-  if (matched && matched.length >= 3) {
-    return matched.slice(0, 3).join(', ');
-  }
-
-  return '53, 191, 141';
-}
-
 function hexToRgb(hex: string): [number, number, number] {
   const value = hex.replace('#', '');
   return [
@@ -845,6 +1180,30 @@ function hexToRgb(hex: string): [number, number, number] {
 
 function getCurrentMapClass(map: string): string {
   return getApexMapByName(map)?.backgroundClass ?? '';
+}
+
+function getMapDisplayState(rotation: RotationResponse): MapDisplayState {
+  return {
+    current: rotation.data?.current,
+    next: rotation.data?.upcoming[0],
+    rotationError: rotation.error
+  };
+}
+
+function isSameRotationEntry(left?: RotationEntry, right?: RotationEntry): boolean {
+  if (!left && !right) return true;
+  if (!left || !right) return false;
+
+  return left.map === right.map
+    && left.start === right.start
+    && left.end === right.end
+    && left.status === right.status;
+}
+
+function isSameMapDisplayState(left: MapDisplayState, right: MapDisplayState): boolean {
+  return isSameRotationEntry(left.current, right.current)
+    && isSameRotationEntry(left.next, right.next)
+    && left.rotationError === right.rotationError;
 }
 
 function getInitialLanguage(): DisplayLanguage {

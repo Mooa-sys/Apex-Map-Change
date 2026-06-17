@@ -33,6 +33,7 @@ export type DisplayLanguage = 'zh' | 'en';
 export const LOCAL_ROTATION_SLOT_MINUTES = rankedRotationConfig.slotMinutes;
 const SLOT_MS = LOCAL_ROTATION_SLOT_MINUTES * 60 * 1000;
 const UPCOMING_COUNT = rankedRotationConfig.upcomingCount;
+const USE_SECONDS_IN_CLOCK = SLOT_MS < 60_000;
 
 export const LOCAL_ROTATION_TITLE = rankedRotationConfig.title;
 export const LOCAL_ROTATION_ANCHOR = rankedRotationConfig.anchor;
@@ -69,24 +70,39 @@ export function getLocalMapRotation(now = new Date()): RotationData {
   };
 }
 
-export function minutesUntilRangeEnd(now: Date, start: string, end: string): number {
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const startMinutes = clockToMinutes(start);
-  const endMinutes = clockToMinutes(end);
-  const wrapsMidnight = endMinutes <= startMinutes;
+export function millisecondsUntilRangeEnd(now: Date, start: string, end: string): number {
+  const nowClockMs =
+    ((now.getHours() * 60 + now.getMinutes()) * 60 + now.getSeconds()) * 1000 + now.getMilliseconds();
+  const startClockMs = clockToMilliseconds(start);
+  const endClockMs = clockToMilliseconds(end);
+  const wrapsMidnight = endClockMs <= startClockMs;
+  const endAt = new Date(now);
+  const { hours: endHours, minutes: endMins, seconds: endSecs } = parseClockParts(end);
+
+  endAt.setHours(endHours, endMins, endSecs, 0);
 
   if (wrapsMidnight) {
-    if (nowMinutes >= startMinutes) return 24 * 60 - nowMinutes + endMinutes;
-    return endMinutes - nowMinutes;
+    if (nowClockMs >= startClockMs) {
+      endAt.setDate(endAt.getDate() + 1);
+    }
   }
 
-  if (nowMinutes <= endMinutes) return endMinutes - nowMinutes;
-  return 24 * 60 - nowMinutes + endMinutes;
+  return Math.max(0, endAt.getTime() - now.getTime());
 }
 
-export function formatCountdown(minutes: number, language: DisplayLanguage = 'zh'): string {
-  if (language === 'en') return formatCountdownEn(minutes);
-  if (minutes <= 0) return '即将切换';
+export function secondsUntilRangeEnd(now: Date, start: string, end: string): number {
+  return Math.ceil(millisecondsUntilRangeEnd(now, start, end) / 1000);
+}
+
+export function minutesUntilRangeEnd(now: Date, start: string, end: string): number {
+  return Math.ceil(millisecondsUntilRangeEnd(now, start, end) / 60_000);
+}
+
+export function formatCountdown(seconds: number, language: DisplayLanguage = 'zh'): string {
+  if (language === 'en') return formatCountdownEn(seconds);
+  if (seconds <= 0) return '即将切换';
+  if (seconds < 60) return `${seconds}秒后切换`;
+  const minutes = Math.ceil(seconds / 60);
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const mins = minutes % 60;
@@ -98,8 +114,10 @@ export function formatCountdown(minutes: number, language: DisplayLanguage = 'zh
   return `${parts.join('') || '不到1分'}后切换`;
 }
 
-function formatCountdownEn(minutes: number): string {
-  if (minutes <= 0) return 'Switching soon';
+function formatCountdownEn(seconds: number): string {
+  if (seconds <= 0) return 'Switching soon';
+  if (seconds < 60) return `Switches in ${seconds}s`;
+  const minutes = Math.ceil(seconds / 60);
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const mins = minutes % 60;
@@ -112,7 +130,7 @@ function formatCountdownEn(minutes: number): string {
 }
 
 export function parseClockRange(range: string): { start: string; end: string } | null {
-  const match = range.match(/(\d{1,2}:\d{2})\s*(?:-|to)\s*(\d{1,2}:\d{2})/i);
+  const match = range.match(/(\d{1,2}:\d{2}(?::\d{2})?)\s*(?:-|to)\s*(\d{1,2}:\d{2}(?::\d{2})?)/i);
   if (!match) return null;
   return {
     start: normalizeClock(match[1]),
@@ -121,8 +139,13 @@ export function parseClockRange(range: string): { start: string; end: string } |
 }
 
 export function clockToMinutes(clock: string): number {
-  const [hours, minutes] = clock.split(':').map(Number);
+  const { hours, minutes } = parseClockParts(clock);
   return hours * 60 + minutes;
+}
+
+export function clockToMilliseconds(clock: string): number {
+  const { hours, minutes, seconds } = parseClockParts(clock);
+  return ((hours * 60 + minutes) * 60 + seconds) * 1000;
 }
 
 function createRotationEntry(
@@ -137,7 +160,7 @@ function createRotationEntry(
   const end = formatClock(endAt);
   const relativeText =
     status === 'current'
-      ? formatCountdown(Math.ceil((endAt.getTime() - now.getTime()) / 60_000))
+      ? formatCountdown(Math.ceil((endAt.getTime() - now.getTime()) / 1000))
       : '';
 
   return {
@@ -160,13 +183,30 @@ function positiveModulo(value: number, divisor: number): number {
 }
 
 function formatClock(date: Date): string {
-  return `${date.getHours().toString().padStart(2, '0')}:${date
-    .getMinutes()
-    .toString()
-    .padStart(2, '0')}`;
+  const hours = date.getHours().toString().padStart(2, '0');
+  const minutes = date.getMinutes().toString().padStart(2, '0');
+  if (!USE_SECONDS_IN_CLOCK) {
+    return `${hours}:${minutes}`;
+  }
+  return `${hours}:${minutes}:${date.getSeconds().toString().padStart(2, '0')}`;
 }
 
 function normalizeClock(clock: string): string {
-  const [hours, minutes] = clock.split(':');
-  return `${hours.padStart(2, '0')}:${minutes}`;
+  const { hours, minutes, seconds, hasSeconds } = parseClockParts(clock);
+  const normalizedHours = hours.toString().padStart(2, '0');
+  const normalizedMinutes = minutes.toString().padStart(2, '0');
+  if (!hasSeconds) {
+    return `${normalizedHours}:${normalizedMinutes}`;
+  }
+  return `${normalizedHours}:${normalizedMinutes}:${seconds.toString().padStart(2, '0')}`;
+}
+
+function parseClockParts(clock: string): { hours: number; minutes: number; seconds: number; hasSeconds: boolean } {
+  const [hoursText = '0', minutesText = '0', secondsText] = clock.split(':');
+  return {
+    hours: Number(hoursText),
+    minutes: Number(minutesText),
+    seconds: Number(secondsText ?? '0'),
+    hasSeconds: secondsText !== undefined
+  };
 }

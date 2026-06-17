@@ -4,6 +4,8 @@ export type ApexMap = {
   backgroundClass?: string;
 };
 
+
+
 export type RankedRotationConfig = {
   title: string;
   anchor: Date;
@@ -23,8 +25,9 @@ export const allMaps: ApexMap[] = [
 
 export const rankedRotationConfig: RankedRotationConfig = {
   title: '本地排位地图轮换',
+  // 已知轮换起点：对应 rankedMapNames 中第一张地图的开始时间。
   anchor: new Date(2026, 4, 25, 16, 0, 0, 0),
-  slotMinutes: 270,
+  slotMinutes: 10 / 60,
   upcomingCount: 5,
   // 维护入口：排位地图池变化时，只改这里的三张地图和顺序。
   rankedMapNames: ['Broken Moon', 'Storm Point', 'Olympus']
