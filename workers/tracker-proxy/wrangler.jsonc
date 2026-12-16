@@ -3,6 +3,11 @@
   "name": "apex-tracker-proxy",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-03",
+  "keep_vars": true,
+  "kv_namespaces": [
+    { "binding": "RANKED_SCHEDULE" }
+  ],
+  "triggers": { "crons": ["0 1 * * *"] },
   "observability": {
     "enabled": true
   }

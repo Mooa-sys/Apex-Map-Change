@@ -3,12 +3,15 @@ import {
   getRankedRotationMaps,
   rankedRotationConfig
 } from './mapConfig';
+import type { RankedSlot } from './rankedSchedule';
 
 export type RotationEntry = {
   map: string;
   mapZh: string;
   start: string;
   end: string;
+  startMs: number;
+  endMs: number;
   status: 'current' | 'upcoming';
   relativeText: string;
   startsAt?: string;
@@ -24,6 +27,7 @@ export type RotationData = {
 
 export type RotationResponse = {
   data: RotationData | null;
+  checkedAt?: string;
   error: string | null;
   isStale: boolean;
 };
@@ -69,6 +73,28 @@ export function getLocalMapRotation(now = new Date()): RotationData {
   };
 }
 
+// Never extrapolate beyond a published schedule. The next split may have a new pool.
+export function rankedRotation(
+  slots: RankedSlot[], now: number, fetchedAt: string, timeZone?: string
+): RotationData | null {
+  const index = slots.findIndex((slot) => slot.startMs <= now && now < slot.endMs);
+  if (index < 0) return null;
+  const clock = timeZone
+    ? new Intl.DateTimeFormat('en-GB', { timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format
+    : (timestamp: number) => formatClock(new Date(timestamp));
+  const [current, ...upcoming] = slots.slice(index).map((slot, i): RotationEntry => {
+    const start = clock(slot.startMs);
+    const end = clock(slot.endMs);
+    return {
+      ...slot, mapZh: getLocalizedMapName(slot.map), start, end,
+      status: i === 0 ? 'current' : 'upcoming',
+      relativeText: i === 0 ? formatCountdown(Math.ceil((slot.endMs - now) / 60_000)) : '',
+      ...(i === 0 ? { endsAt: end } : { startsAt: start })
+    };
+  });
+  return { title: 'Apex Legends Status · Ranked', current, upcoming, fetchedAt };
+}
+
 export function minutesUntilRangeEnd(now: Date, start: string, end: string): number {
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
   const startMinutes = clockToMinutes(start);
@@ -82,6 +108,27 @@ export function minutesUntilRangeEnd(now: Date, start: string, end: string): num
 
   if (nowMinutes <= endMinutes) return endMinutes - nowMinutes;
   return 24 * 60 - nowMinutes + endMinutes;
+}
+
+export function formatTimer(milliseconds: number): string {
+  const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(twoDigits)
+    .join(':');
+}
+
+export function formatDay(timestamp: number, now: number, language: DisplayLanguage): string {
+  const date = new Date(timestamp);
+  const difference = localDayNumber(date) - localDayNumber(new Date(now));
+  if (difference === 0) return language === 'zh' ? '今天' : 'Today';
+  if (difference === 1) return language === 'zh' ? '明天' : 'Tomorrow';
+  if (difference === -1) return language === 'zh' ? '昨天' : 'Yesterday';
+  return `${twoDigits(date.getMonth() + 1)}/${twoDigits(date.getDate())}`;
+}
+
+// Compare local calendar dates even when a daylight saving change shortens or extends a day.
+function localDayNumber(date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
 }
 
 export function formatCountdown(minutes: number, language: DisplayLanguage = 'zh'): string {
@@ -131,13 +178,13 @@ function createRotationEntry(
   status: RotationEntry['status']
 ): RotationEntry {
   const map = LOCAL_ROTATION_MAPS[positiveModulo(slot, LOCAL_ROTATION_MAPS.length)];
-  const startAt = new Date(LOCAL_ROTATION_ANCHOR.getTime() + slot * SLOT_MS);
-  const endAt = new Date(startAt.getTime() + SLOT_MS);
-  const start = formatClock(startAt);
-  const end = formatClock(endAt);
+  const startMs = LOCAL_ROTATION_ANCHOR.getTime() + slot * SLOT_MS;
+  const endMs = startMs + SLOT_MS;
+  const start = formatClock(new Date(startMs));
+  const end = formatClock(new Date(endMs));
   const relativeText =
     status === 'current'
-      ? formatCountdown(Math.ceil((endAt.getTime() - now.getTime()) / 60_000))
+      ? formatCountdown(Math.ceil((endMs - now.getTime()) / 60_000))
       : '';
 
   return {
@@ -145,6 +192,8 @@ function createRotationEntry(
     mapZh: map.mapZh,
     start,
     end,
+    startMs,
+    endMs,
     status,
     relativeText,
     ...(status === 'current' ? { endsAt: end } : { startsAt: start })
@@ -159,11 +208,12 @@ function positiveModulo(value: number, divisor: number): number {
   return ((value % divisor) + divisor) % divisor;
 }
 
+function twoDigits(value: number): string {
+  return value.toString().padStart(2, '0');
+}
+
 function formatClock(date: Date): string {
-  return `${date.getHours().toString().padStart(2, '0')}:${date
-    .getMinutes()
-    .toString()
-    .padStart(2, '0')}`;
+  return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 }
 
 function normalizeClock(clock: string): string {

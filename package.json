@@ -1,18 +1,29 @@
 {
   "name": "apex-mapchange",
-  "version": "1.4.0",
+  "version": "3.0.0",
+  "author": "Mooa-sys",
   "description": "A small Windows desktop widget for Apex Legends ranked map rotation.",
   "license": "MIT",
   "main": "out/main/index.js",
   "type": "module",
   "scripts": {
     "dev": "electron-vite dev",
-    "generate:icon": "node scripts/generate-icon.mjs",
+    "preview": "vite src/renderer",
     "build": "npm run typecheck && electron-vite build",
     "typecheck": "tsc --noEmit",
-    "package:win": "npm run generate:icon && npm run build && electron-builder --win dir",
-    "package:portable": "npm run generate:icon && npm run build && electron-builder --win portable",
-    "package:portable:stable": "node scripts/package-portable-stable.mjs"
+    "test": "vitest run",
+    "test:setup": "powershell.exe -NoProfile -File build/installer/check-startup.ps1",
+    "deploy:cloudflare": "powershell.exe -NoProfile -File scripts/deploy-cloudflare.ps1",
+    "package:win": "npm run build && electron-builder --win dir",
+    "package:setup": "npm run build && node build/installer/package.cjs",
+    "package:portable:stable": "npm run package:portable",
+    "package:portable": "npm run build && electron-builder --win portable"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
@@ -22,28 +33,38 @@
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
-    "gsap": "^3.15.0",
-    "lucide-react": "^0.468.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "svg-to-ico": "^1.1.1",
     "typescript": "^5.9.2",
-    "vite": "^5.4.11"
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
   },
   "build": {
     "appId": "com.apexmapchange.widget",
-    "productName": "Apex map",
-    "artifactName": "Apex map.${ext}",
+    "productName": "Apex Map Change",
     "directories": {
       "output": "release"
     },
     "files": [
-      "out/**/*",
+      "out/main/**/*",
+      "out/preload/**/*",
+      "out/renderer/**/*",
+      "build/icon.png",
       "package.json"
     ],
     "win": {
-      "icon": "build/icon.ico",
-      "target": "portable"
+      "icon": "build/icon.png",
+      "target": "dir"
+    },
+    "portable": {
+      "artifactName": "Apex-Map-Change-${version}-Portable-${arch}.${ext}"
+    },
+    "msiProjectCreated": "build/msi.cjs",
+    "msi": {
+      "artifactName": "payload.msi",
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     }
   }
 }

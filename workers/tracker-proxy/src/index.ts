@@ -1,5 +1,8 @@
+import { getRankedMaps, updateRankedMaps, type ScheduleStorage } from './rankedMaps';
+
 export interface Env {
-  TRACKER_GG_API_KEY: string;
+  TRACKER_GG_API_KEY?: string;
+  RANKED_SCHEDULE: ScheduleStorage;
 }
 
 const TRACKER_PREDATOR_INSIGHTS_URL =
@@ -65,34 +68,38 @@ async function fetchApexRankedStats(): Promise<{
   fetchedAt: string;
   source: string;
 }> {
-  const homeHtml = await fetchHtml(APEX_RANKED_HOME_URL);
+  const homeHtml = (await fetchHtml(APEX_RANKED_HOME_URL))
+    .replace(/<!--[\s\S]*?-->|<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  function field(label: string, ...patterns: RegExp[]): number {
+    const text = extractFirstMatch(homeHtml, patterns, label);
+    const value = parseFormattedNumber(text);
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text) || !Number.isSafeInteger(value)) {
+      throw new Error(`Invalid ${label} from apexranked.com.`);
+    }
+    return value;
+  }
 
-  const estimatedMasterPlayers = parseFormattedNumber(
-    extractFirstMatch(
-      homeHtml,
-      [
-        /<span>\s*Estimated masters players\s*<\/span>\s*<strong>\s*([\d,]+)\s*<\/strong>/i,
-        /Estimated masters players[\s\S]{0,120}?<strong>\s*([\d,]+)\s*<\/strong>/i
-      ],
-      'estimated masters players'
-    )
+  const predatorPlayers = field(
+    'tracked predators',
+    /<b\b[^>]*>\s*([\d,]+)\s*<\/b>\s*Predators\s*<abbr\b[^>]*>\s*tracked\s*<\/abbr>/i
   );
-
-  const predatorCutoffRp = parseFormattedNumber(
-    extractFirstMatch(
-      homeHtml,
-      [
-        /<span>\s*Pred cutoff\s*<\/span>\s*<strong>\s*([\d,]+)\s*<\/strong>/i,
-        /Pred cutoff[\s\S]{0,120}?<strong>\s*([\d,]+)\s*<\/strong>/i
-      ],
-      'predator cutoff'
-    )
+  const estimatedMasterPlayers = field(
+    'estimated masters players',
+    /<b\b[^>]*>\s*([\d,]+)\s*<\/b>\s*Masters\s*<abbr\b[^>]*>\s*estimated\s*<\/abbr>/i,
+    /Estimated Masters players\s*(?:<\/span>\s*)?<(?:b|strong)\b[^>]*>\s*([\d,]+)\s*<\/(?:b|strong)>/i
   );
+  const predatorCutoffRp = field(
+    'predator cutoff',
+    /<span\b[^>]*>\s*Pred cutoff\s*<\/span>\s*<strong\b[^>]*>\s*([\d,]+)\s*<\/strong>/i
+  );
+  if (predatorPlayers > PC_PREDATOR_SLOTS || predatorCutoffRp <= 0) {
+    throw new Error('Invalid Predator ladder data from apexranked.com.');
+  }
 
   return {
-    // The page reports estimated Master players separately from the fixed Predator ladder size.
-    masterPlayers: estimatedMasterPlayers + PC_PREDATOR_SLOTS,
-    predatorPlayers: PC_PREDATOR_SLOTS,
+    // Match the primary API's Master-or-above count, even when the ladder is not full.
+    masterPlayers: estimatedMasterPlayers + predatorPlayers,
+    predatorPlayers,
     predatorCutoffRp,
     fetchedAt: new Date().toISOString(),
     source: 'apexranked.com'
@@ -193,6 +200,10 @@ async function fetchRankedStatsWithFallback(env: Env): Promise<{
 }
 
 export default {
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    await updateRankedMaps(env.RANKED_SCHEDULE);
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
@@ -201,6 +212,17 @@ export default {
         status: 204,
         headers: CORS_HEADERS
       });
+    }
+
+    if (url.pathname === '/api/ranked') {
+      const headers = { 'cache-control': 'no-store' };
+      if (request.method !== 'GET') {
+        return json({ error: 'method-not-allowed' }, {
+          status: 405, headers: { ...headers, allow: 'GET, OPTIONS' }
+        });
+      }
+      const result = await getRankedMaps(env.RANKED_SCHEDULE);
+      return json(result, { status: result.data ? 200 : 503, headers });
     }
 
     if (url.pathname === '/ranked-stats') {
@@ -226,7 +248,7 @@ export default {
 
     return json(
       {
-        message: 'Available endpoints: /ranked-stats, /health'
+        message: 'Available endpoints: /api/ranked, /ranked-stats, /health'
       },
       { status: 404 }
     );
