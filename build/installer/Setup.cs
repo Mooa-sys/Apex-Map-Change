@@ -45,10 +45,12 @@ internal sealed class Setup
         Find<CheckBox>("Desktop").IsChecked = Install.DesktopLink;
         if (Install.WasInstalled)
         {
-            Label("Action").Text = "重新安装";
+            Label("Action").Text = "开始更新";
+            Label("UpdateNotice").Visibility = Visibility.Visible;
+            Label("WorkingTitle").Text = "正在更新";
+            Label("DoneTitle").Text = "更新完成";
             Folder.IsReadOnly = true;
             Button("Browse").IsEnabled = false;
-            Button("Browse").ToolTip = "将更新当前安装位置中的小组件";
         }
 
         Find<Grid>("Hero").MouseLeftButtonDown += (s, e) => View.DragMove();
@@ -81,6 +83,7 @@ internal sealed class Setup
         done = page == "Done";
         foreach (var name in new[] { "Options", "Working", "Done" })
             Find<StackPanel>(name).Visibility = name == page ? Visibility.Visible : Visibility.Collapsed;
+        if (busy) Label("Stage").Text = "正在准备安装文件…";
         // Animate the transform directly, and only while the installation page is visible.
         progressOffset.BeginAnimation(TranslateTransform.XProperty, busy
             ? new DoubleAnimation(-140, View.Width, TimeSpan.FromSeconds(1.45)) { RepeatBehavior = RepeatBehavior.Forever }

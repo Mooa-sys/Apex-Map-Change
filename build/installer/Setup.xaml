@@ -102,6 +102,8 @@
             </Border>
             <Button x:Name="Browse" Grid.Column="1" Content="更改" Background="#2A323F" Height="40" Margin="10,0,0,0"/>
           </Grid>
+          <TextBlock x:Name="UpdateNotice" Text="开始更新后，安装向导会自动关闭正在运行的小组件。" Foreground="{StaticResource Muted}"
+                     FontSize="12" Margin="0,5,0,0" Visibility="Collapsed"/>
           <TextBlock x:Name="Error" TextWrapping="Wrap" Foreground="#FF938D" FontSize="12" Margin="0,5,0,0" Visibility="Collapsed"/>
           <CheckBox x:Name="Desktop" Content="创建桌面快捷方式" Foreground="#F6F8FC" IsChecked="True" Cursor="Hand" Margin="0,18,0,0">
             <CheckBox.Template>
@@ -123,7 +125,7 @@
           </CheckBox>
         </StackPanel>
         <StackPanel x:Name="Working" Visibility="Collapsed" VerticalAlignment="Center">
-          <TextBlock Text="正在安装" FontSize="21" FontWeight="Bold"/>
+          <TextBlock x:Name="WorkingTitle" Text="正在安装" FontSize="21" FontWeight="Bold"/>
           <TextBlock x:Name="Stage" Margin="0,9,0,21" Foreground="{StaticResource Muted}"/>
           <Border Height="6" CornerRadius="3" Background="#303947" ClipToBounds="True">
             <Rectangle x:Name="Progress" Width="140" Fill="{StaticResource Accent}"

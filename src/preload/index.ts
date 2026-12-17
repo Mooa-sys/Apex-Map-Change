@@ -1,6 +1,7 @@
 import electron from 'electron';
 import type { RotationResponse } from '../shared/mapRotation';
 import type { RankedStatsResponse } from '../shared/rankedStats';
+import type { UpdateCheck } from '../shared/appUpdate';
 import { DEFAULT_PINNED, type WindowLayout } from '../shared/windowConfig';
 
 const { contextBridge, ipcRenderer } = electron;
@@ -16,6 +17,13 @@ const api = {
     ipcRenderer.invoke('map-rotation:get', force),
   getRankedStats: (force = false): Promise<RankedStatsResponse> =>
     ipcRenderer.invoke('ranked-stats:get', force),
+  checkForUpdate: (): Promise<UpdateCheck> => ipcRenderer.invoke('update:check'),
+  installUpdate: (release: string): Promise<boolean> => ipcRenderer.invoke('update:install', release),
+  onUpdateProgress: (callback: (percent: number) => void): (() => void) => {
+    const listener = (_event: electron.IpcRendererEvent, percent: number) => callback(percent);
+    ipcRenderer.on('update:progress', listener);
+    return () => ipcRenderer.removeListener('update:progress', listener);
+  },
   minimize: (): Promise<void> => ipcRenderer.invoke('window:minimize'),
   createShortcut: (): Promise<boolean> => ipcRenderer.invoke('window:create-shortcut'),
   initialPinned,
@@ -30,7 +38,6 @@ const api = {
     ipcRenderer.on('window:layout', listener);
     return () => ipcRenderer.removeListener('window:layout', listener);
   },
-  layoutReady: (id: number) => ipcRenderer.send('window:layout-ready', id),
   layoutDone: (id: number) => ipcRenderer.send('window:layout-done', id),
   setReducedMotion: (reduce: boolean) => ipcRenderer.send('window:reduced-motion', reduce),
   startDrag: (): Promise<void> => ipcRenderer.invoke('window:drag-start'),

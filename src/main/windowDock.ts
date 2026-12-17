@@ -1,7 +1,7 @@
 import type { BrowserWindow, Point, Rectangle } from 'electron';
 import { getPeekBounds, isPointerOverDock, type DockEdge } from '../shared/windowConfig';
 
-type DockWindow = Pick<BrowserWindow, 'getBounds' | 'isAlwaysOnTop' | 'setAlwaysOnTop' | 'isMinimized' | 'isDestroyed'>;
+type DockWindow = Pick<BrowserWindow, 'isAlwaysOnTop' | 'setAlwaysOnTop' | 'isMinimized' | 'isDestroyed'>;
 
 export function setWindowPinned(window: Pick<DockWindow, 'isAlwaysOnTop' | 'setAlwaysOnTop'>, pinned: boolean) {
   if (window.isAlwaysOnTop() === pinned) return;
@@ -20,6 +20,7 @@ export function attachDock(
   resize: (bounds: Rectangle, peek: DockEdge | null) => void
 ) {
   let pinned = window.isAlwaysOnTop();
+  const handle = getPeekBounds(bounds, edge);
   let collapsed = false;
   let hideAt = 0;
   let hovering = false;
@@ -42,7 +43,8 @@ export function attachDock(
       hovering = false;
       return;
     }
-    if (isPointerOverDock(point, window.getBounds())) {
+    // During a slide the host and even the old card are wider than the handle.
+    if (isPointerOverDock(point, collapsed ? handle : bounds)) {
       // Ignore a cursor just crossing the handle. Explicit clicks call reveal directly.
       if (collapsed && hovering) reveal();
       hovering = collapsed;
@@ -54,7 +56,7 @@ export function attachDock(
     hideAt ||= Date.now() + 350;
     if (Date.now() >= hideAt) {
       collapsed = true;
-      resize(getPeekBounds(bounds, edge), edge);
+      resize(handle, edge);
     }
   }, 50);
 

@@ -6,9 +6,9 @@
 
 <p align="center"><strong>现在排位打哪张图？想玩的那张还要等多久？</strong></p>
 <p align="center">
-  <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.0/Apex-Map-Change-Setup-3.0.0-x64.exe"><strong>下载 Windows 安装版</strong></a>
-  · <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.0/Apex-Map-Change-3.0.0-Windows-x64.zip">免安装 ZIP</a>
-  · <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/tag/v3.0.0">v3.0.0 发布说明</a>
+  <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/Apex-Map-Change-Setup-3.0.4-x64.exe"><strong>下载 Windows 安装版</strong></a>
+  · <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/Apex-Map-Change-3.0.4-Windows-x64.zip">免安装 ZIP</a>
+  · <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/tag/v3.0.4">v3.0.4 发布说明</a>
 </p>
 
 ## 产品介绍
@@ -16,12 +16,12 @@
 Apex Map Change 是一款放在 Windows 桌面上的 **Apex Legends 排位地图轮换小组件**。不用启动游戏，扫一眼就能看到当前地图、剩余时间和接下来两张地图的开场时间。你可以按地图查日程，也可以选好一场，让小组件在开场时静音提醒你。
 
 <p align="center">
-  <img src="docs/widget.png" width="344" alt="当前是风暴点，下一张电力区域在 20:00 开始" />
+  <img src="docs/widget.png" width="344" alt="当前是电力区域，下一张世界尽头在 14:00 开始。日历左侧的奖杯可打开赛季数据" />
   &nbsp;
   <img src="docs/schedule.png" width="344" alt="完整轮换日程，支持按地图筛选和设置开场提醒" />
 </p>
 
-比如你今晚只想玩**电力区域**。上图里风暴点要到 20:00 才结束。点一下电力区域旁的铃铛，就可以把小窗收回屏幕边缘，继续做手头的事。等地图切换，Windows 会发来一条静音通知。
+比如你今天只想玩**世界尽头**。上图里电力区域要到 14:00 才结束。点一下世界尽头旁的铃铛，就可以把小窗收回屏幕边缘，继续做手头的事。等地图切换，Windows 会发来一条静音通知。
 
 > 截图是操作示例。实际日程会随排位轮换更新，时间按电脑本地时区显示。
 
@@ -31,12 +31,14 @@ Apex Map Change 是一款放在 Windows 桌面上的 **Apex Legends 排位地图
 
 | 选择 | 使用方式 |
 | --- | --- |
-| [安装版 EXE](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.0/Apex-Map-Change-Setup-3.0.0-x64.exe) | 适合长期使用。跟随向导选择安装位置和桌面快捷方式，之后可从开始菜单启动。 |
-| [免安装 ZIP](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.0/Apex-Map-Change-3.0.0-Windows-x64.zip) | 完整解压到一个新目录，双击其中的 `Apex Map Change.exe`。请保留同目录下的资源文件。 |
+| [安装版 EXE](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/Apex-Map-Change-Setup-3.0.4-x64.exe) | 适合长期使用。跟随向导选择安装位置和桌面快捷方式，之后可从开始菜单启动。 |
+| [免安装 ZIP](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/Apex-Map-Change-3.0.4-Windows-x64.zip) | 完整解压到一个新目录，双击其中的 `Apex Map Change.exe`。请保留同目录下的资源文件。 |
 
-**从旧版升级**　先退出正在运行的小组件。使用托盘版时，右键托盘图标并选择「退出」。已安装的用户运行新版向导即可沿用原目录。使用 v2 的 `Apex map.exe` 时，请改用上表中的新版程序。启动后点右上角「更多」，可核对版本号 **v3.0.0**。
+**从旧版升级**　已安装 v3.0.0 的用户可直接运行上方的新版安装向导。向导会沿用已安装目录，点击「开始更新」后自动关闭该目录中正在运行的小组件，包括隐藏在托盘里的窗口。若程序未能正常退出，向导会暂停更新并提示重试。使用免安装版时，请先退出旧程序，再解压新版 ZIP 或改用安装版。
 
-本版未做代码签名。发布页提供 [SHA-256 校验文件](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.0/SHA256SUMS.txt)，可用 PowerShell 的 `Get-FileHash` 核对下载文件。
+**检查更新**　v3.0.4 起，在「更多」底部点击「检查更新」即可查询 [GitHub 最新正式版](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/latest)。有新版时，点击「下载 v…」获取 Windows x64 安装包。下载期间可以返回地图，校验 SHA-256 通过后会打开安装向导。取消向导会保留正在运行的小组件。下载需要能访问 GitHub 及其发布文件服务。
+
+本版未做代码签名。发布页提供 [SHA-256 校验文件](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/SHA256SUMS.txt)，可用 PowerShell 的 `Get-FileHash` 核对下载文件。
 
 <details>
 <summary>查看安装向导</summary>
@@ -70,12 +72,14 @@ Apex Map Change 是一款放在 Windows 桌面上的 **Apex Legends 排位地图
 ## 赛季数据与偏好
 
 <p align="center">
-  <img src="docs/settings.png" width="344" alt="更多页，可查看版本、切换中英文、设置置顶和手动检查日程" />
+  <img src="docs/settings.png" width="344" alt="更多页，可切换中英文、设置置顶、同步日程和检查软件更新" />
   &nbsp;
-  <img src="docs/season.png" width="344" alt="PC 赛季数据页，显示大师及以上人数、猎杀者人数和猎杀线 RP" />
+  <img src="docs/season.png" width="344" alt="赛季数据页，显示大师和猎杀者的人数、占比、PC 猎杀线 RP 和新赛季预计开启倒计时" />
 </p>
 
-- **赛季数据**　在「更多」底部打开，查看当前 PC 赛季的大师及以上人数、猎杀者人数和猎杀线 RP。大师及以上人数已经包含猎杀者。
+- **赛季数据**　v3.0.2 起点击首页日历左侧的奖杯即可查看，按 `Esc` 或点返回箭头回到地图。大师和猎杀者分开统计，人数及占比来自 [Apex Legends Status 排位分布](https://apexlegendsstatus.com/game-stats/ranked-distribution)收录的本赛段活跃玩家。将鼠标移到人数上可查看样本总量。仅[猎杀线](https://apexlegendsstatus.com/points-for-predator)限定 PC 平台。
+- **新赛季倒计时**　赛季页会显示下一赛季预计开启的本地日期、时间和剩余时长。点击该行可查看 [ALS 倒计时](https://apexlegendsstatus.com/new-season-countdown)。当前赛季的第二赛段还会参考 [ApexRanked 的下次排位重置时间](https://apexranked.com/apex-ranked-reset)。换段、时间冲突、主来源缺失或日期已过时显示「待确认」。最终时间以 [EA 官方公告](https://help.ea.com/en/articles/apex-legends/seasons-and-updates/)为准。
+- **赛季更新**　Cloudflare 每 4 小时抓取一次，北京时间为 00:10、04:10、08:10、12:10、16:10、20:10。底部的「网页更新」表示站点更新排位分布的时间。将鼠标移到该时间上，或按 `Tab` 聚焦，即可查看云端抓取时间。点击刷新会重新读取[赛季数据接口](https://apex-tracker-proxy.mmfan404.workers.dev/api/ranked-stats)。
 - **界面语言**　可切换中文和英文。语言和置顶偏好会保留到下次启动。
 - **桌面快捷方式**　点击「更多」右上角的方框箭头即可创建，免安装版同样支持。
 
@@ -104,13 +108,16 @@ npm run dev
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run preview` | 在浏览器中预览地图界面，使用独立缓存。窗口、托盘和赛季数据功能请在 Electron 中测试。 |
+| `npm run preview` | 在浏览器中预览地图和赛季数据界面，使用独立缓存。窗口和托盘功能请在 Electron 中测试。 |
 | `npm test` | 运行离线测试，覆盖轮换、数据校验、缓存、窗口和托盘交互。 |
 | `npm run build` | 运行类型检查并构建应用。 |
 | `npm run package:setup` | 在 Windows x64 上用 electron-builder、WiX 和 .NET Framework 生成安装向导。EXE 位于 `release`，免安装目录为 `release/setup/win-unpacked`。 |
 | `npm run test:setup` | 在 Windows 交互式桌面上启动向导，检查首屏控件并取消，不执行安装。 |
+| `npm run test:upgrade` | 用独立的 Electron 测试进程检查升级时的正常退出、托盘隐藏、路径隔离和超时处理。 |
 | `npm run package:win` | 仅构建 Windows 应用目录。 |
 | `npm run package:portable` | 生成单文件便携版。 |
+
+发布正式版时，标签使用 `v主版本.次版本.修订号`，在 Release 中附上 `Apex-Map-Change-Setup-版本号-x64.exe` 和 `SHA256SUMS.txt`。校验文件每行依次为 SHA-256、两个空格和文件名，安装包只保留一条记录。客户端优先读取 GitHub 提供的文件摘要，API 限流时可使用校验文件检查更新。
 
 ### 数据接口
 

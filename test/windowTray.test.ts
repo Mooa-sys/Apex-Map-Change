@@ -94,7 +94,8 @@ describe('Windows system tray', () => {
     hide();
     vi.advanceTimersByTime(96);
     expect(window.isVisible()).toBe(false);
-    expect(window.getOpacity()).toBe(1);
+    expect(window.getOpacity()).toBe(0);
+    expect(window.setOpacity.mock.invocationCallOrder.at(-1)!).toBeLessThan(window.hide.mock.invocationCallOrder[0]);
     hide();
     expect(window.hide).toHaveBeenCalledOnce();
     tray.emit('click');

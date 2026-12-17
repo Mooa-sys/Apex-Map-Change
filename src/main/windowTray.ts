@@ -32,9 +32,10 @@ function fade(window: electron.BrowserWindow, state: TrayState, target: 0 | 1, i
   const duration = Math.abs(target - from) * (target ? 160 : 128);
   function finish() {
     stopFade(state);
-    // A transparent window would still cover the desktop. Hide before resetting it.
+    // Keep a hidden window at zero until it is shown again. Restoring opacity
+    // in the same tick as hide() can briefly expose the last frame on Windows.
+    window.setOpacity(target);
     if (!target) window.hide();
-    window.setOpacity(1);
     window.setIgnoreMouseEvents(false);
   }
   if (immediate || duration < 16) return finish();
@@ -65,8 +66,8 @@ export function showFromTray(window: electron.BrowserWindow, reveal: () => void)
   if (window.isDestroyed()) return;
   const state = activeTray(window);
   const immediate = !state || state.reducedMotion();
-  if (!immediate && (!window.isVisible() || window.isMinimized())) {
-    window.setOpacity(0);
+  if (!window.isVisible() || window.isMinimized()) {
+    window.setOpacity(immediate ? 1 : 0);
   }
   if (window.isMinimized()) window.restore();
   reveal();

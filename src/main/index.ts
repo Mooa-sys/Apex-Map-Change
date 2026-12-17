@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import electron from 'electron';
+import { version } from '../../package.json';
+import { createAppUpdateService } from './appUpdate';
 import { createMapService, downloadSchedule } from './mapService';
 import { startRankedApi } from './rankedApi';
 import { createRankedStatsService } from './rankedStats';
@@ -8,6 +10,7 @@ import { setWindowPinned } from './windowDock';
 import { createWidgetWindow } from './widgetWindow';
 import { attachWindowTray, hideToTray, showFromTray } from './windowTray';
 import { RANKED_URL } from '../shared/rankedSchedule';
+import { SEASON_COUNTDOWN_URL, STATS_URL } from '../shared/rankedStats';
 import { DEFAULT_PINNED, WINDOW_SIZE } from '../shared/windowConfig';
 
 const { app, BrowserWindow, ipcMain, screen, shell } = electron;
@@ -74,9 +77,10 @@ function createWindow(): void {
   window.once('closed', widget.dispose);
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url === RANKED_URL) void shell.openExternal(url);
+    if (url === RANKED_URL || url === STATS_URL || url === SEASON_COUNTDOWN_URL) void shell.openExternal(url);
     return { action: 'deny' };
   });
+  window.webContents.on('will-navigate', event => event.preventDefault());
 
   if (isDev && process.env.ELECTRON_RENDERER_URL) {
     window.loadURL(process.env.ELECTRON_RENDERER_URL);
@@ -116,6 +120,28 @@ app.whenReady().then(async () => {
   ipcMain.handle('map-rotation:get', (_event, force?: boolean) => (api ?? service).getRotation(Boolean(force)));
   const getRankedStats = createRankedStatsService((url, init) => electron.net.fetch(url, init));
   ipcMain.handle('ranked-stats:get', (_event, force?: boolean) => getRankedStats(Boolean(force)));
+  const updates = createAppUpdateService(version, app.getPath('temp'), (url, init) => electron.net.fetch(url, init));
+  let launching = false;
+  ipcMain.handle('update:check', event => {
+    if (!widgetFor(event) || event.senderFrame !== event.sender.mainFrame) return { status: 'error' };
+    return updates.check();
+  });
+  ipcMain.handle('update:install', async (event, release: string) => {
+    if (launching || !widgetFor(event) || event.senderFrame !== event.sender.mainFrame) return false;
+    launching = true;
+    try {
+      // The renderer can only accept the version offered by the main process.
+      const path = await updates.download(release, percent => {
+        if (!event.sender.isDestroyed()) event.sender.send('update:progress', percent);
+      });
+      // Let the wizard own shutdown, so cancelling it leaves the widget running.
+      return !event.sender.isDestroyed() && (await shell.openPath(path)) === '';
+    } catch {
+      return false;
+    } finally {
+      launching = false;
+    }
+  });
   ipcMain.handle('window:create-shortcut', createDesktopShortcut);
   ipcMain.handle('window:minimize', (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -124,7 +150,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('window:always-on-top', (event, value: boolean) => widgetFor(event)?.setPinned(Boolean(value)));
   ipcMain.handle('window:dock-reveal', (event) => widgetFor(event)?.reveal());
   ipcMain.handle('window:compact', (event, value: boolean) => widgetFor(event)?.setCompactMode(Boolean(value)));
-  ipcMain.on('window:layout-ready', (event, id: number) => widgetFor(event)?.ready(id));
   ipcMain.on('window:layout-done', (event, id: number) => widgetFor(event)?.finish(id));
   ipcMain.on('window:reduced-motion', (event, value: boolean) => widgetFor(event)?.setReducedMotion(Boolean(value)));
   ipcMain.handle('window:close', (event) => BrowserWindow.fromWebContents(event.sender)?.close());

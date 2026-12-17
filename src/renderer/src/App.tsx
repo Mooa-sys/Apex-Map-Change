@@ -1,6 +1,6 @@
 import {
-  ArrowLeft, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Languages,
-  Maximize2, Minimize2, Minus, Pin, RefreshCw, SquareArrowOutUpRight, Trophy, X, type LucideIcon
+  CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Languages,
+  Maximize2, Minimize2, Pin, RefreshCw, SquareArrowOutUpRight, Trophy, X
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { formatMapName, type DisplayLanguage } from '../../shared/mapRotation';
@@ -8,6 +8,8 @@ import { version } from '../../../package.json';
 import { RANKED_URL } from '../../shared/rankedSchedule';
 import { COMPACT_SIZE, DEFAULT_PINNED, EDGE_PEEK_SIZE, WINDOW_SIZE, type WindowLayout } from '../../shared/windowConfig';
 import { backgroundClass, MapCaption, MapDetails, MapList } from './MapDisplay';
+import { IconButton, PanelHeader } from './PanelHeader';
+import { UpdateButton, useAppUpdate } from './AppUpdate';
 import { RankedStats } from './RankedStats';
 import { copy, syncSummary, useLanguage } from './language';
 import { useReminders } from './useReminders';
@@ -26,6 +28,7 @@ type View = 'map' | 'schedule' | 'settings' | 'stats' | 'compact';
 
 export function App() {
   const { language, setLanguage } = useLanguage();
+  const update = useAppUpdate();
   const { data, now, checkedAt, loading, stale, refreshing, refresh } = useRotation();
   const [view, setView] = useState<View>('map');
   const [pinned, setPinned] = useState(desktop?.initialPinned ?? DEFAULT_PINNED);
@@ -57,11 +60,18 @@ export function App() {
   }, []);
   useLayoutEffect(() => {
     if (!layout?.duration || !card.current || !desktop) return;
-    // Only the card controls the native frame. Child animations (e.g. refresh) can loop.
+    // Leave the outgoing region available until Chromium has painted the final
+    // frame. A reversed animation cancels the notification for the old layout.
+    let cancelled = false;
+    let frame = 0;
     const animations = card.current.getAnimations();
-    desktop.layoutReady(layout.id);
-    void Promise.allSettled(animations.map(animation => animation.finished))
-      .then(() => desktop.layoutDone(layout.id));
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (cancelled) return;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => desktop.layoutDone(layout.id));
+      });
+    });
+    return () => { cancelled = true; cancelAnimationFrame(frame); };
   }, [layout]);
   const reminders = useReminders(now, language, notify, data);
   const t = copy[language];
@@ -85,7 +95,7 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && view !== 'map') open(view === 'stats' ? 'settings' : 'map');
+      if (event.key === 'Escape' && view !== 'map') open('map');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -110,6 +120,7 @@ export function App() {
           <IconButton label={t.expand} icon={Maximize2} action={() => open('map')} />
         ) : (
           <>
+            <IconButton label={t.stats} icon={Trophy} action={() => open('stats')} />
             <IconButton label={t.schedule} icon={CalendarDays} action={() => open('schedule')} />
             <IconButton label={t.compact} icon={Minimize2} action={() => open('compact')} />
             <IconButton label={t.more} icon={Ellipsis} action={() => open('settings')} />
@@ -122,8 +133,9 @@ export function App() {
   return (
     <div className={desktop ? 'desktop' : `preview ${backgroundClass(data?.current.map)}`} style={dimensions}>
       <main ref={card} className={`widget ${view}${edge ? ' dock-' + edge : ''}${peeking ? ' peeking' : ''}`}
+        data-instant={layout?.duration === 0 || undefined}
         style={layout && {
-          '--anchor-x': layout.anchorX, '--anchor-y': layout.anchorY, '--duration': `${layout.duration}ms`
+          left: layout.left, top: layout.top, '--duration': `${layout.duration}ms`
         } as CSSProperties}>
         {showingMap ? (
           <>
@@ -134,45 +146,42 @@ export function App() {
             )}
             {!data && <div className="empty-list">Apex Legends Status</div>}
           </>
+        ) : view === 'stats' ? (
+          <RankedStats language={language} now={now} onBack={() => open('map')} />
+        ) : view === 'schedule' ? (
+          <>
+            <PanelHeader language={language} title={t.schedule} onBack={() => open('map')} minimize={false}>
+              <div className="filter">
+                <select aria-label={t.filter} value={selected} onChange={event => setFilter(event.target.value)}>
+                  <option value="">{t.all}</option>
+                  {maps.map(name => <option key={name} value={name}>{formatMapName(name, language)}</option>)}
+                </select>
+                <ChevronDown size={14} />
+              </div>
+            </PanelHeader>
+            <MapList key={selected} entries={entries.filter(item => !selected || item.map === selected)}
+              now={now} language={language} reminders={reminders} />
+          </>
         ) : (
           <>
-            <header className="panel-header">
-              <IconButton label={t.back} icon={ArrowLeft} action={() => open(view === 'stats' ? 'settings' : 'map')} focus />
-              <h2>{view === 'schedule' ? t.schedule : view === 'stats' ? t.stats : t.more}
-                {view === 'settings' && <small className="version">v{version}</small>}
-              </h2>
-              {view === 'settings' && desktop && (
+            <PanelHeader language={language} title={<>{t.more}<small className="version">v{version}</small></>}
+              onBack={() => open('map')}>
+              {desktop && (
                 <IconButton label={t.shortcut} icon={SquareArrowOutUpRight} action={async () => {
                   notify(await desktop.createShortcut() ? t.shortcutReady : t.shortcutFailed);
                 }} />
               )}
-              {view === 'schedule' ? (
-                <div className="filter">
-                  <select aria-label={t.filter} value={selected} onChange={event => setFilter(event.target.value)}>
-                    <option value="">{t.all}</option>
-                    {maps.map(name => <option key={name} value={name}>{formatMapName(name, language)}</option>)}
-                  </select>
-                  <ChevronDown size={14} />
-                </div>
-              ) : desktop && <IconButton label={t.minimize} icon={Minus} action={() => desktop.minimize()} />}
-            </header>
-            {view === 'schedule' ? (
-              <MapList key={selected} entries={entries.filter(item => !selected || item.map === selected)}
-                now={now} language={language} reminders={reminders} />
-            ) : view === 'stats' ? (
-              <RankedStats language={language} />
-            ) : (
-              <Settings
-                showStats={() => open('stats')}
-                pinned={pinned} togglePin={() => {
-                  void desktop?.setAlwaysOnTop(!pinned);
-                  setPinned(!pinned);
-                }}
-                language={language} setLanguage={lang => { setLanguage(lang); setMessage(''); }}
-                now={now} checkedAt={checkedAt} fetchedAt={data?.fetchedAt}
-                stale={stale} sync={sync} refreshing={refreshing}
-              />
-            )}
+            </PanelHeader>
+            <Settings
+              update={update}
+              pinned={pinned} togglePin={() => {
+                void desktop?.setAlwaysOnTop(!pinned);
+                setPinned(!pinned);
+              }}
+              language={language} setLanguage={lang => { setLanguage(lang); setMessage(''); }}
+              now={now} checkedAt={checkedAt} fetchedAt={data?.fetchedAt}
+              stale={stale} sync={sync} refreshing={refreshing}
+            />
           </>
         )}
         {compact && edge && (
@@ -203,18 +212,8 @@ function compactDrag(expand: () => void, hint: string) {
   };
 }
 
-function IconButton({ label, icon: Icon, action, focus }: {
-  label: string; icon: LucideIcon; action: () => void; focus?: boolean;
-}) {
-  return (
-    <button className="icon" title={label} aria-label={label} onClick={action} autoFocus={focus}>
-      <Icon size={Icon === Ellipsis ? 19 : 16} />
-    </button>
-  );
-}
-
-function Settings({ pinned, togglePin, language, setLanguage, now, checkedAt, fetchedAt, stale, sync, refreshing, showStats }: {
-  showStats: () => void;
+function Settings({ update, pinned, togglePin, language, setLanguage, now, checkedAt, fetchedAt, stale, sync, refreshing }: {
+  update: ReturnType<typeof useAppUpdate>;
   pinned: boolean;
   togglePin: () => void;
   language: DisplayLanguage;
@@ -253,10 +252,12 @@ function Settings({ pinned, togglePin, language, setLanguage, now, checkedAt, fe
           <RefreshCw size={16} className={refreshing ? 'spin' : ''} />
         </button>
       </div>
-      {desktop && <div className="settings-actions">
-        <button onClick={showStats}><Trophy size={14} />{t.stats}</button>
-        <button className="exit" onClick={() => desktop.close()}><X size={14} />{t.close}</button>
-      </div>}
+      {desktop && (
+        <div className="app-actions">
+          <UpdateButton language={language} update={update} />
+          <button className="exit" onClick={() => desktop.close()}><X size={14} />{t.close}</button>
+        </div>
+      )}
     </section>
   );
 }

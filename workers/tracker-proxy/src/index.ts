@@ -1,4 +1,5 @@
 import { getRankedMaps, updateRankedMaps, type ScheduleStorage } from './rankedMaps';
+import { readRankedStats, STATS_CRON, updateRankedStats } from './rankedStats';
 
 export interface Env {
   TRACKER_GG_API_KEY?: string;
@@ -200,8 +201,9 @@ async function fetchRankedStatsWithFallback(env: Env): Promise<{
 }
 
 export default {
-  async scheduled(_event: unknown, env: Env): Promise<void> {
-    await updateRankedMaps(env.RANKED_SCHEDULE);
+  async scheduled(event: { cron: string; scheduledTime: number }, env: Env): Promise<void> {
+    if (event.cron === STATS_CRON) await updateRankedStats(env.RANKED_SCHEDULE);
+    else if (event.cron === '0 1 * * *') await updateRankedMaps(env.RANKED_SCHEDULE);
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -225,6 +227,22 @@ export default {
       return json(result, { status: result.data ? 200 : 503, headers });
     }
 
+    if (url.pathname === '/api/ranked-stats') {
+      const headers = { 'cache-control': 'no-store' };
+      if (request.method !== 'GET') {
+        return json({ error: 'method-not-allowed' }, { status: 405, headers: { ...headers, allow: 'GET, OPTIONS' } });
+      }
+      try {
+        const stats = await readRankedStats(env.RANKED_SCHEDULE);
+        if (stats) return json(stats, { headers });
+      } catch (error) {
+        console.error('Ranked distribution unavailable', error);
+      }
+      return json({ error: 'ranked-stats-unavailable' }, { status: 503, headers });
+    }
+
+    // v3.0.0 requires PC-only Master+ counts and rejects snapshots older than 30 minutes.
+    // Never present the cross-platform ALS sample under that contract.
     if (url.pathname === '/ranked-stats') {
       try {
         const data = await fetchRankedStatsWithFallback(env);
@@ -248,7 +266,7 @@ export default {
 
     return json(
       {
-        message: 'Available endpoints: /api/ranked, /ranked-stats, /health'
+        message: 'Available endpoints: /api/ranked, /api/ranked-stats, /ranked-stats, /health'
       },
       { status: 404 }
     );

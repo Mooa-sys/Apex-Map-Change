@@ -1,33 +1,69 @@
 .ranked-stats {
   display: grid;
-  grid-template-rows: 1fr 46px 44px;
+  grid-template-rows: 1fr 36px 50px 36px;
   flex: 1;
-  padding: 0 16px 4px;
+  padding: 0 18px;
   font-size: 13px;
 }
+
 .rank-totals {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
+  column-gap: 16px;
+  border-bottom: 1px solid var(--line);
 }
 .rank-totals > div {
   display: grid;
-  grid-template-columns: 48px 1fr;
+  grid-template-columns: 40px 1fr;
   align-items: center;
-  column-gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
+  column-gap: 9px;
 }
-.rank-totals > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
-.rank-totals img { grid-row: span 2; width: 48px; height: 48px; object-fit: contain; }
-.rank-totals strong { color: #f6f8fc; font-size: 20px; line-height: 1.3; }
-.rank-cutoff, .ranked-stats footer {
+.rank-totals img { grid-row: span 2; width: 40px; height: 40px; object-fit: contain; }
+.rank-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.rank-label span { font-size: 12px; color: var(--muted); }
+.rank-totals strong { font-size: 20px; font-weight: 600; line-height: 1.2; }
+
+.rank-cutoff, .season-countdown, .ranked-stats footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-left: 5px;
-  border-top: 1px solid var(--line);
 }
-.rank-cutoff strong { color: #ff827b; font-size: 16px; padding-right: 6px; }
-.ranked-stats footer { color: var(--muted); font-size: 12px; }
-.ranked-stats .stale { color: #ffce90; }
+.rank-cutoff { padding-top: 5px; }
+.rank-cutoff strong, .season-countdown strong { font-size: 16px; font-weight: 600; }
+.rank-cutoff strong { color: #ff827b; }
+.rank-cutoff span, .season-countdown .pending { color: var(--muted); }
+.season-countdown { padding-bottom: 6px; color: inherit; text-decoration: none; }
+.season-countdown time { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.season-countdown svg { vertical-align: -2px; color: var(--muted); }
+a.season-countdown:hover > span { color: #ff958f; }
+
+.ranked-stats footer {
+  margin: 0 -18px;
+  padding: 0 10px 0 18px;
+  background: #11151c;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.rank-source { display: inline-flex; align-items: center; gap: 2px; color: inherit; text-decoration: none; }
+.rank-source:hover { color: white; }
+.rank-updated { position: relative; margin-left: auto; padding: 5px; cursor: help; }
+.rank-fetched {
+  position: absolute;
+  bottom: calc(100% - 3px);
+  right: 0;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #313a47;
+  color: white;
+  box-shadow: 0 3px 10px #0004;
+  visibility: hidden;
+}
+.rank-updated:is(:hover, :focus-visible) .rank-fetched { visibility: visible; }
+.stats .panel-header .stale { color: #ffce90; }

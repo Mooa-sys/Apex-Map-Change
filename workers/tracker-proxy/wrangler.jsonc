@@ -7,7 +7,7 @@
   "kv_namespaces": [
     { "binding": "RANKED_SCHEDULE" }
   ],
-  "triggers": { "crons": ["0 1 * * *"] },
+  "triggers": { "crons": ["0 1 * * *", "10 */4 * * *"] },
   "observability": {
     "enabled": true
   }

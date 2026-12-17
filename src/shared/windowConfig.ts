@@ -12,21 +12,10 @@ export type WindowLayout = {
   compact: boolean;
   edge: DockEdge | null;
   peek: boolean;
-  anchorX: number;
-  anchorY: number;
+  left: number;
+  top: number;
   duration: number;
 };
-
-// Keep the same screen point stationary as the renderer grows or contracts.
-export function resizeAnchor(from: Rectangle, to: Rectangle) {
-  function fraction(distance: number, change: number) {
-    return change ? Math.min(1, Math.max(0, distance / change)) : 0;
-  }
-  return {
-    anchorX: fraction(from.x - to.x, to.width - from.width),
-    anchorY: fraction(from.y - to.y, to.height - from.height)
-  };
-}
 
 // Keep nearby edges fixed. Elsewhere, keep the same relative position on the display.
 function resizeAxis(position: number, length: number, nextLength: number, origin: number, extent: number): number {

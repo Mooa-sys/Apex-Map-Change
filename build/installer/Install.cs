@@ -1,8 +1,12 @@
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading.Tasks;
 
 internal static class Install
@@ -49,23 +53,88 @@ internal static class Install
             using (var entries = Directory.EnumerateFileSystemEntries(path).GetEnumerator())
                 if (entries.MoveNext()) throw new ArgumentException("此文件夹不为空，请选择空文件夹或新建一个。");
         }
-        if (existing)
+        return path;
+    }
+
+    // Process.CloseMainWindow ignores hidden windows. Electron keeps its top-level
+    // window alive when minimized to the tray, so include it without showing it.
+    delegate bool WindowCallback(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")]
+    static extern bool EnumWindows(WindowCallback callback, IntPtr data);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int processId);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, StringBuilder path, ref int size);
+
+    static bool MatchesExecutable(int processId, string expected)
+    {
+        // Limited query access works for Chromium's sandboxed helper processes too.
+        const uint ProcessQueryLimitedInformation = 0x1000;
+        const int ErrorInvalidParameter = 87;
+        using (var handle = OpenProcess(ProcessQueryLimitedInformation, false, processId))
         {
-            foreach (var p in Process.GetProcessesByName(Product))
+            if (handle.IsInvalid && Marshal.GetLastWin32Error() == ErrorInvalidParameter) return false; // Already exited.
+            var image = new StringBuilder(32768);
+            int size = image.Capacity;
+            if (handle.IsInvalid || !QueryFullProcessImageName(handle, 0, image, ref size))
+                throw new IOException("无法确认正在运行的小组件位置。请从托盘退出小组件后重试。");
+            return String.Equals(image.ToString(), expected, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    internal static async Task CloseForUpdate(string executable, int timeoutMs = 10000)
+    {
+        const uint WM_CLOSE = 0x0010;
+        var timer = Stopwatch.StartNew();
+        var requested = new HashSet<IntPtr>();
+        int session;
+        using (var setup = Process.GetCurrentProcess()) session = setup.SessionId;
+        while (true)
+        {
+            var running = new HashSet<int>();
+            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable)))
             {
-                using (p)
+                using (process)
                 {
                     try
                     {
-                        if (String.Equals(p.MainModule.FileName, Path.Combine(path, Executable), StringComparison.OrdinalIgnoreCase))
-                            throw new IOException("小组件正在运行，请先关闭已安装的小组件。");
+                        if (process.SessionId == session && MatchesExecutable(process.Id, executable))
+                            running.Add(process.Id);
                     }
-                    catch (InvalidOperationException) { }
-                    catch (System.ComponentModel.Win32Exception) { }
+                    catch (InvalidOperationException) { } // Exited during enumeration.
                 }
             }
+            // Wait for renderer/GPU helpers to release the installed files as well.
+            if (running.Count == 0) return;
+            if (timer.ElapsedMilliseconds >= timeoutMs)
+                throw new IOException("小组件未能及时退出。请从系统托盘退出小组件后重试。");
+            var windows = new List<IntPtr>();
+            EnumWindows((window, _) => {
+                int id;
+                GetWindowThreadProcessId(window, out id);
+                if (!running.Contains(id) || requested.Contains(window)) return true;
+                var name = new StringBuilder(128);
+                GetClassName(window, name, name.Capacity);
+                if (name.ToString().StartsWith("Chrome_WidgetWin_", StringComparison.Ordinal)) windows.Add(window);
+                return true;
+            }, IntPtr.Zero);
+            foreach (var window in windows)
+            {
+                // Re-check ownership just before posting, outside the native callback.
+                int id;
+                GetWindowThreadProcessId(window, out id);
+                if (running.Contains(id) && MatchesExecutable(id, executable) &&
+                    PostMessage(window, WM_CLOSE, IntPtr.Zero, IntPtr.Zero))
+                    requested.Add(window);
+            }
+            await Task.Delay(150).ConfigureAwait(false);
         }
-        return path;
     }
 
     public static async Task Run(string path, bool desktop, IProgress<string> progress)
@@ -81,6 +150,11 @@ internal static class Install
             using (var output = new FileStream(package, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
                 await input.CopyToAsync(output).ConfigureAwait(false);
 
+            if (WasInstalled && String.Equals(path, Existing, StringComparison.OrdinalIgnoreCase))
+            {
+                progress.Report("正在关闭已安装的小组件…");
+                await CloseForUpdate(Path.Combine(path, Executable)).ConfigureAwait(false);
+            }
             progress.Report("正在安装小组件并创建快捷方式…");
             string args = "/i \"" + package + "\" /qn /norestart APPLICATIONFOLDER=\"" + path +
                 "\" DESKTOPSHORTCUT=" + (desktop ? "1" : "0");
