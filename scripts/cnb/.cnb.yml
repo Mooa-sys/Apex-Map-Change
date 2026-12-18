@@ -1,98 +1,70 @@
-# Put this file in the root of the public apex-map-data repository.
-# CNB provides short-lived Git credentials. No personal token is required.
-.sync: &sync
-  name: sync-apex-data
-  docker:
-    image: node:22-bookworm
-  stages:
-    - name: Validate public snapshots and update this repository
-      script: |
-        set -eu
-        result=0
-        node <<'NODE' || result=$?
-        const fs = require('node:fs');
-        const { execFileSync } = require('node:child_process');
-        const worker = 'https://apex-tracker-proxy.mmfan404.workers.dev/api/';
-        const backup = 'https://api.gitcode.com/api/v5/repos/MooAisme/apex-map-data/raw/';
-        const now = Date.now();
-        const hour = 3600000;
-        const day = 24 * hour;
+# Worker sends one public snapshot per update. The runner supplies its own short-lived Git credentials.
+main:
+  api_trigger_apex:
+    - name: sync-apex-data
+      docker:
+        image: node:22-bookworm
+      stages:
+        - name: Validate Cloudflare snapshot and commit
+          script: |
+            set -eu
+            node <<'NODE'
+            const fs = require('node:fs');
+            const { execFileSync } = require('node:child_process');
+            const { APEX_FILE: file, APEX_CONTENT_B64: encoded } = process.env;
+            if (file !== 'ranked.json' && file !== 'stats.json') throw Error('Unexpected file');
+            if (!encoded || encoded.length > 120 * 1024) throw Error('Invalid snapshot size');
+            const bytes = Buffer.from(encoded, 'base64');
+            if (bytes.toString('base64') !== encoded) throw Error('Invalid snapshot encoding');
+            const now = Date.now();
+            const hour = 3600000;
+            const day = 24 * hour;
 
-        function validate(file, body) {
-          const maps = file === 'ranked.json';
-          const data = maps ? body.data : body;
-          const fetched = Date.parse(data?.fetchedAt);
-          if (body.isStale !== false || !Number.isFinite(fetched) || fetched > now + 60000)
-            throw Error('Invalid or stale response');
-          if (maps) {
-            const slots = [data.current, ...data.upcoming];
-            const lastRun = Math.floor((now - hour - 120000) / day) * day + hour;
-            if (body.error !== null || fetched < lastRun || !Array.isArray(data.upcoming) ||
-                !slots.some(s => s.startMs <= now && now < s.endMs) ||
-                !slots.every((s, i) => typeof s.map === 'string' && s.map.trim() && s.map.length <= 40 &&
-                  Number.isSafeInteger(s.startMs) && Number.isSafeInteger(s.endMs) && s.startMs < s.endMs &&
-                  (!i || slots[i - 1].endMs === s.startMs))) throw Error('Invalid schedule');
-          } else {
-            const updated = Date.parse(data.updatedAt);
-            const lastRun = Math.floor((now - 720000) / (4 * hour)) * 4 * hour + 600000;
-            const count = n => Number.isSafeInteger(n) && n >= 0;
-            if (data.source !== 'apexlegendsstatus.com' || fetched < lastRun ||
-                !(updated <= fetched + 60000 && now - updated < 8 * hour) ||
-                ![data.season, data.split, data.totalPlayers].every(n => count(n) && n > 0) ||
-                !count(data.masterPlayers) || !count(data.predatorPlayers) ||
-                data.masterPlayers + data.predatorPlayers > data.totalPlayers ||
-                !(data.predatorCutoffRp === null || (count(data.predatorCutoffRp) && data.predatorCutoffRp > 0)))
-              throw Error('Invalid season stats');
-          }
-          return fetched;
-        }
+            function validate(file, body) {
+              const maps = file === 'ranked.json';
+              const data = maps ? body.data : body;
+              const fetched = Date.parse(data?.fetchedAt);
+              if (body.isStale !== false || !Number.isFinite(fetched) || fetched > now + 60000)
+                throw Error('Invalid or stale response');
+              if (maps) {
+                const slots = [data.current, ...data.upcoming];
+                const lastRun = Math.floor((now - hour - 120000) / day) * day + hour;
+                if (body.error !== null || fetched < lastRun || !Array.isArray(data.upcoming) ||
+                    !slots.some(s => s.startMs <= now && now < s.endMs) ||
+                    !slots.every((s, i) => typeof s.map === 'string' && s.map.trim() && s.map.length <= 40 &&
+                      Number.isSafeInteger(s.startMs) && Number.isSafeInteger(s.endMs) && s.startMs < s.endMs &&
+                      (!i || slots[i - 1].endMs === s.startMs))) throw Error('Invalid schedule');
+              } else {
+                const updated = Date.parse(data.updatedAt);
+                const lastRun = Math.floor((now - 720000) / (4 * hour)) * 4 * hour + 600000;
+                const count = n => Number.isSafeInteger(n) && n >= 0;
+                if (data.source !== 'apexlegendsstatus.com' || fetched < lastRun ||
+                    !(updated <= fetched + 60000 && now - updated < 8 * hour) ||
+                    ![data.season, data.split, data.totalPlayers].every(n => count(n) && n > 0) ||
+                    !count(data.masterPlayers) || !count(data.predatorPlayers) ||
+                    data.masterPlayers + data.predatorPlayers > data.totalPlayers ||
+                    !(data.predatorCutoffRp === null || (count(data.predatorCutoffRp) && data.predatorCutoffRp > 0)))
+                  throw Error('Invalid season stats');
+              }
+              return fetched;
+            }
 
-        function sync(file, endpoint) {
-          let previous;
-          try { previous = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
-          for (const url of [worker + endpoint, backup + file]) {
-            try {
-              const json = execFileSync('curl', ['--disable', '--fail', '--silent', '--max-time', '12',
-                '--max-filesize', '131072', '-H', 'Accept: application/json', url],
-                { encoding: 'utf8', maxBuffer: 131072 });
-              const body = JSON.parse(json);
-              const fetched = validate(file, body);
+            const body = JSON.parse(bytes.toString('utf8'));
+            const fetched = validate(file, body);
+            if (fs.existsSync(file)) {
+              if (!fs.lstatSync(file).isFile()) throw Error('Unexpected file type');
+              const previous = JSON.parse(fs.readFileSync(file, 'utf8'));
               const prior = Date.parse(previous?.data?.fetchedAt ?? previous?.fetchedAt);
               if (prior > fetched || (file === 'stats.json' && Date.parse(previous?.updatedAt) > Date.parse(body.updatedAt)))
                 throw Error('Would replace newer data');
-              if (prior === fetched) {
-                try { validate(file, previous); console.log(file, 'already current'); return; } catch {}
-              }
-              fs.writeFileSync(file, JSON.stringify(body, null, 2) + '\n');
-              execFileSync('git', ['add', '--', file]);
-              console.log(file, new URL(url).hostname, new Date(fetched).toISOString());
-              return;
-            } catch {
-              console.warn(file, new URL(url).hostname, 'unavailable or invalid');
             }
-          }
-          console.error('No valid update for ' + file + '. Existing data kept.');
-          process.exitCode = 2;
-        }
-        sync('ranked.json', 'ranked');
-        sync('stats.json', 'ranked-stats');
-        NODE
-
-        if [ "$result" -ne 0 ] && [ "$result" -ne 2 ]; then exit "$result"; fi
-        if git diff --cached --quiet; then exit "$result"; fi
-        git -c user.name="Apex Map Sync" -c user.email="sync@example.invalid" \
-          commit -m "Update ranked data [skip ci]"
-        git -c credential.helper= \
-          -c 'credential.helper=!f() { if [ "$1" = get ]; then printf "username=%s\npassword=%s\n" "$CNB_TOKEN_USER_NAME" "$CNB_TOKEN"; fi; }; f' \
-          -c http.followRedirects=false push "$CNB_REPO_URL_HTTPS" HEAD:refs/heads/main
-        exit "$result"
-
-main:
-  push:
-    - <<: *sync
-      ifModify:
-        - ".cnb.yml"
-  "crontab: 5,35 9 * * *":
-    - <<: *sync
-  "crontab: 15,45 */4 * * *":
-    - <<: *sync
+            fs.writeFileSync(file, JSON.stringify(body, null, 2) + '\n');
+            execFileSync('git', ['add', '--', file]);
+            console.log('Cloudflare snapshot validated', file, new Date(fetched).toISOString());
+            NODE
+            if git diff --cached --quiet; then echo "Already current"; exit 0; fi
+            git -c user.name="Apex Map Sync" -c user.email="sync@example.invalid" \
+              commit -m "Sync Apex from Cloudflare [skip ci]"
+            git -c credential.helper= \
+              -c 'credential.helper=!f() { if [ "$1" = get ]; then printf "username=%s\npassword=%s\n" "$CNB_TOKEN_USER_NAME" "$CNB_TOKEN"; fi; }; f' \
+              -c http.followRedirects=false push "$CNB_REPO_URL_HTTPS" HEAD:refs/heads/main

@@ -6,9 +6,9 @@
 
 <p align="center"><strong>现在排位打哪张图？想玩的那张还要等多久？</strong></p>
 <p align="center">
-  <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.7/Apex-Map-Change-Setup-3.0.7-x64.exe"><strong>下载 Windows 安装版</strong></a>
-  · <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.7/Apex-Map-Change-3.0.7-Windows-x64.zip">免安装 ZIP</a>
-  · <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/tag/v3.0.7">v3.0.7 发布说明</a>
+  <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.8/Apex-Map-Change-Setup-3.0.8-x64.exe"><strong>下载 Windows 安装版</strong></a>
+  · <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.8/Apex-Map-Change-3.0.8-Windows-x64.zip">免安装 ZIP</a>
+  · <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/tag/v3.0.8">v3.0.8 发布说明</a>
 </p>
 
 ## 产品介绍
@@ -31,14 +31,14 @@ Apex Map Change 是一款放在 Windows 桌面上的 **Apex Legends 排位地图
 
 | 选择 | 使用方式 |
 | --- | --- |
-| [安装版 EXE](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.7/Apex-Map-Change-Setup-3.0.7-x64.exe) | 适合长期使用。跟随向导选择安装位置和桌面快捷方式，之后可从开始菜单启动。 |
-| [免安装 ZIP](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.7/Apex-Map-Change-3.0.7-Windows-x64.zip) | 完整解压到一个新目录，双击其中的 `Apex Map Change.exe`。请保留同目录下的资源文件。 |
+| [安装版 EXE](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.8/Apex-Map-Change-Setup-3.0.8-x64.exe) | 适合长期使用。跟随向导选择安装位置和桌面快捷方式，之后可从开始菜单启动。 |
+| [免安装 ZIP](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.8/Apex-Map-Change-3.0.8-Windows-x64.zip) | 完整解压到一个新目录，双击其中的 `Apex Map Change.exe`。请保留同目录下的资源文件。 |
 
 **从旧版升级**　已安装旧版的用户可直接运行上方的新版安装向导。向导会沿用已安装目录，点击「开始更新」后自动关闭该目录中正在运行的小组件，包括隐藏在托盘里的窗口。若程序未能正常退出，向导会暂停更新并提示重试。使用免安装版时，请先退出旧程序，再解压新版 ZIP 或改用安装版。
 
 **检查更新**　v3.0.4 起，在「更多」底部点击「检查更新」即可查询 [GitHub 最新正式版](https://github.com/Mooa-sys/Apex-Map-Change/releases/latest)。有新版时，点击「下载 v…」获取 Windows x64 安装包。下载期间可以返回地图，校验 SHA-256 通过后会打开安装向导。取消向导会保留正在运行的小组件。下载需要能访问 GitHub 及其发布文件服务。
 
-本版未做代码签名。发布页提供 [SHA-256 校验文件](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.7/SHA256SUMS.txt)，可用 PowerShell 的 `Get-FileHash` 核对下载文件。
+本版未做代码签名。发布页提供 [SHA-256 校验文件](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.8/SHA256SUMS.txt)，可用 PowerShell 的 `Get-FileHash` 核对下载文件。
 
 <details>
 <summary>查看安装向导</summary>
@@ -133,7 +133,7 @@ $rotation.data.upcoming
 - 接口返回当前及后续场次。时间戳 `startMs` 和 `endMs` 使用 Unix 毫秒，区间包含起点、不包含终点。字符串 `start`、`end` 使用北京时间。
 - 应用运行时还可访问 `http://127.0.0.1:17342/api/ranked`。端口仅绑定回环地址。若端口被占用，应用直接读取内部服务。日程和赛季缓存分别保存在 `%LOCALAPPDATA%\ApexMapChange` 下的 `ranked.json` 和 `stats.json`。
 - 维护者可运行 `npm run deploy:cloudflare -- -CheckOnly` 检查构建，使用 `npm run deploy:cloudflare` 发布 Worker。使用桌面端无需自行部署。
-- CNB 仓库的 `main` 分支根目录使用 [同步配置](scripts/cnb/.cnb.yml)，按北京时间在每天 09:05、09:35 及每四小时的第 15、45 分钟检查两份数据。优先读取 Worker，失败时尝试 GitCode。仅在数据通过校验且有变化时提交，通过 CNB 临时令牌写回同一仓库。用户无需登录 CNB。将 `APEX_CNB_REPO` 设为 `off` 可在本机停用，设为其他公开 CNB 仓库路径可进行测试。
+- Worker 定时更新成功后，将同一份公开数据分别发送给[腾讯云 CNB](workers/tracker-proxy/README.md#腾讯云-cnb-备用源)和 GitCode。CNB 通过[构建配置](scripts/cnb/.cnb.yml)接收 JSON、校验并提交到 `main`，无需从 GitCode 或 Worker 拉取。用户无需登录 CNB。将 `APEX_CNB_REPO` 设为 `off` 可在本机停用，设为其他公开 CNB 仓库路径可进行测试。
 - 维护者可为地图和赛季数据配置 [GitCode 备用源](workers/tracker-proxy/README.md#gitcode-备用源)。启用后，主接口超时、报错或返回无效数据时，小组件会匿名读取公开的 JSON 文件，再按本机时间计算当前地图。使用已配置的客户端无需 GitCode 账号。
 
 [Worker 接口与部署说明](workers/tracker-proxy/README.md) · [小组件设计评审](docs/review.md) · [MIT 许可证](LICENSE)

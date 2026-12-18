@@ -1,14 +1,8 @@
 import { parseGitCodeRepo, type GitCodeFile } from '../../../src/shared/gitcode';
+import { encodeSnapshot } from './snapshot';
 
 // Only report local diagnostics. Server messages and transport errors can echo credentials.
 export class GitCodeError extends Error {}
-
-function encodeSnapshot(payload: unknown): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(payload, null, 2) + '\n');
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
 
 export async function publishGitCodeFile(
   repo: string, token: string, file: GitCodeFile, payload: unknown, request: typeof fetch = fetch

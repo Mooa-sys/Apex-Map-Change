@@ -32,7 +32,7 @@ export async function readRankedSource<T>(
   } catch {
     return read(mirrors[1], remaining - first);
   }
-  // CNB polls several minutes after publication. Preserve usable data if GitCode is also behind.
+  // A CNB build may still be running. Preserve usable data if GitCode is also behind.
   if (isFresh(cnb)) return cnb;
   const gitCode = await read(mirrors[1], remaining - first).catch(() => cnb);
   return isFresh(gitCode) ? gitCode : cnb;

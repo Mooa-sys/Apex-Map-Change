@@ -39,6 +39,22 @@ Windows 下从仓库根目录执行 `npm run deploy:cloudflare`。脚本在需�
 
 新版赛季统计和地图日程都无需密钥。仅旧版兼容接口 `/ranked-stats` 可选用 Worker Secret `TRACKER_GG_API_KEY`。没有该密钥或 Tracker.gg 暂不可用时，旧接口读取 apexranked.com。不要将真实密钥写入源码或客户端。
 
+## 腾讯云 CNB 备用源
+
+Worker 在定时任务写入 KV 后，并行推送同一份公开数据到已配置的两个备用源。地图每天北京时间 09:00 更新，赛季每四小时的第 10 分钟更新。普通客户端请求不会触发推送。两个令牌可分别配置，任一仓库写入失败时，另一边仍会执行。
+
+1. 在[公开数据仓库](https://cnb.cool/apex-map-data/apex-map-data)的 `main` 分支根目录放置 [`.cnb.yml`](../../scripts/cnb/.cnb.yml)。迁移时可先把 `api_trigger_apex` 加到原 `main` 下，验证主动推送成功后再移除旧的定时拉取任务。
+2. 从右上角头像进入[个人设置 → 访问令牌](https://cnb.cool/profile/token)，创建个人访问令牌，使用范围限制为该仓库，选择 `repo-cnb-trigger:rw`（触发器读写）。仓库设置下的[部署令牌](https://docs.cnb.cool/zh/guide/deploy-key.html)只有读取权限，用它触发构建会返回 HTTP 403。将个人令牌仅保存到 Cloudflare。不要把令牌写入仓库、客户端或构建参数。
+3. 在已登录 Wrangler 的 Worker 目录执行以下命令。等待提示后再粘贴令牌。使用其他仓库时，Worker 可设置 `CNB_REPO` 为 `组织/仓库`，桌面端默认路径在 [共享配置](../../src/shared/cnb.ts) 中。
+
+```powershell
+& '.\node_modules\.bin\wrangler.cmd' secret put CNB_TRIGGER_TOKEN --name apex-tracker-proxy
+```
+
+部署 Worker 后，[StartBuild](https://api.cnb.cool/#/operations/StartBuild) 请求通过 `APEX_FILE` 和 `APEX_CONTENT_B64` 传递文件名和 Base64 编码的 UTF-8 JSON。CNB 只接收 `ranked.json` 或 `stats.json`，校验时效、内容和版本后用[流水线临时凭据](https://docs.cnb.cool/zh/build/build-in-env.html)提交有变化的文件。两个仓库互不拉取。
+
+Worker 日志中的 `CNB build queued` 只表示请求已受理。请在 [CNB 构建记录](https://cnb.cool/apex-map-data/apex-map-data/-/build/logs) 查看同一构建号的结果，再从项目根目录运行 `npm run cnb:check` 核对公开文件的时间。若触发或构建失败，旧文件保留到下次成功更新。移除 `CNB_TRIGGER_TOKEN` 可单独停用 CNB 推送。
+
 ## GitCode 备用源
 
 该功能可选。桌面端仅在 Cloudflare 请求失败或响应无效时尝试备用源。Worker 在定时更新 KV 成功后，将日程写入 `ranked.json`，每四小时将赛季统计写入 `stats.json`。两份文件分别匹配 `/api/ranked` 和 `/api/ranked-stats` 的响应结构。日程内的 `current` 表示写入时的地图，客户端会用所有时段的时间戳重新计算。

@@ -1,22 +1,33 @@
 import { DEFAULT_GITCODE_REPO, type GitCodeFile } from '../../../src/shared/gitcode';
+import { DEFAULT_CNB_REPO } from '../../../src/shared/cnb';
+import { CnbError, queueCnbFile } from './cnb';
 import { GitCodeError, publishGitCodeFile } from './gitcode';
 import { getRankedMaps, rankedMapsResponse, updateRankedMaps, type ScheduleStorage } from './rankedMaps';
 import { rankedStatsResponse, readRankedStats, STATS_CRON, updateRankedStats } from './rankedStats';
 
 export interface Env {
   TRACKER_GG_API_KEY?: string;
+  CNB_REPO?: string;
+  CNB_TRIGGER_TOKEN?: string;
   GITCODE_REPO?: string;
   GITCODE_TOKEN?: string;
   RANKED_SCHEDULE: ScheduleStorage;
 }
 
 async function mirrorSnapshot(env: Env, file: GitCodeFile, snapshot: () => unknown) {
-  if (!env.GITCODE_TOKEN) return;
-  try {
-    await publishGitCodeFile(env.GITCODE_REPO ?? DEFAULT_GITCODE_REPO, env.GITCODE_TOKEN, file, snapshot());
-  } catch (error) {
-    console.warn('GitCode mirror failed for', file, error instanceof GitCodeError ? error.message : 'unexpected error');
-  }
+  if (!env.CNB_TRIGGER_TOKEN && !env.GITCODE_TOKEN) return;
+  const payload = snapshot();
+  if (!payload) return;
+  // Wait for both independent requests, even when one mirror is unavailable.
+  await Promise.all([
+    env.CNB_TRIGGER_TOKEN && queueCnbFile(env.CNB_REPO ?? DEFAULT_CNB_REPO, env.CNB_TRIGGER_TOKEN, file, payload)
+      .then(sn => console.log('CNB build queued for', file, sn))
+      .catch(error => console.warn('CNB mirror failed for', file,
+        error instanceof CnbError ? error.message : 'unexpected error')),
+    env.GITCODE_TOKEN && publishGitCodeFile(env.GITCODE_REPO ?? DEFAULT_GITCODE_REPO, env.GITCODE_TOKEN, file, payload)
+      .catch(error => console.warn('GitCode mirror failed for', file,
+        error instanceof GitCodeError ? error.message : 'unexpected error'))
+  ]);
 }
 
 const TRACKER_PREDATOR_INSIGHTS_URL =
