@@ -19,6 +19,7 @@ function payload(fetchedAt = start, first = 'E-District') {
 }
 
 async function setup() {
+  vi.stubEnv('APEX_CNB_REPO', '');
   vi.stubEnv('APEX_GITCODE_REPO', '');
   vi.stubEnv('APEX_RANKED_API_URL', '');
   onTestFinished(() => { vi.unstubAllEnvs(); });
@@ -36,6 +37,31 @@ async function setup() {
 }
 
 describe('ranked map service', () => {
+  it('looks for the latest schedule on GitCode while CNB is still on yesterday’s publication', async () => {
+    const { service, clock, download } = await setup();
+    clock.mockReturnValue(tomorrow + 2 * minute);
+    vi.stubEnv('APEX_CNB_REPO', 'team/maps');
+    vi.stubEnv('APEX_GITCODE_REPO', 'owner/apex-data');
+    download.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(JSON.stringify(payload(start)))
+      .mockResolvedValueOnce(JSON.stringify(payload(tomorrow, 'Olympus')));
+    expect(await service.getRotation()).toMatchObject({ isStale: false, data: { current: { map: 'Olympus' } } });
+    expect(download).toHaveBeenCalledTimes(3);
+  });
+
+  it('uses CNB first after a timeout and keeps GitCode available if CNB is invalid', async () => {
+    const { service, download } = await setup();
+    vi.stubEnv('APEX_CNB_REPO', 'example/apex-map-data');
+    vi.stubEnv('APEX_GITCODE_REPO', 'owner/apex-data');
+    download.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce('<html>error</html>');
+    expect((await service.getRotation()).isStale).toBe(false);
+    expect(download.mock.calls).toEqual([
+      [DEFAULT_RANKED_API_URL, 3000],
+      ['https://cnb.cool/example/apex-map-data/-/git/raw/main/ranked.json', 4500],
+      ['https://api.gitcode.com/api/v5/repos/owner/apex-data/raw/ranked.json', 4500]
+    ]);
+  });
+
   it('uses the desktop network transport without sending cookies or following redirects', async () => {
     vi.stubEnv('APEX_RANKED_API_URL', '');
     onTestFinished(() => { vi.unstubAllEnvs(); });

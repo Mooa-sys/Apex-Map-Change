@@ -13,7 +13,7 @@ import { SyncButton, SyncStatus } from './SyncIndicator';
 import { IconButton, PanelHeader } from './PanelHeader';
 import { UpdateButton, useAppUpdate } from './AppUpdate';
 import { RankedStats } from './RankedStats';
-import { copy, syncSummary, useLanguage } from './language';
+import { cacheLabel, copy, syncSummary, useLanguage } from './language';
 import { useReminders } from './useReminders';
 import { useRotation } from './useRotation';
 
@@ -32,6 +32,7 @@ export function App() {
   const { language, setLanguage } = useLanguage();
   const update = useAppUpdate();
   const { data, now, checkedAt, loading, stale, refreshing, refresh } = useRotation();
+  const [statsCachedUntil, setStatsCachedUntil] = useState(0);
   const [view, setView] = useState<View>('map');
   const [pinned, setPinned] = useState(desktop?.initialPinned ?? DEFAULT_PINNED);
   const [filter, setFilter] = useState('');
@@ -118,7 +119,7 @@ export function App() {
       <div className="drag-surface" {...(compact ? compactDrag(() => open('map'), t.dragHint) : {})}>
         {syncing ? <SyncStatus language={language} /> : (
           <>
-            <MapCaption language={language} now={now} stale={stale} syncing={refreshing} next={compact ? entries[0] : undefined}
+            <MapCaption language={language} now={now} syncing={refreshing} next={compact ? entries[0] : undefined}
               reminder={compact && data ? reminders.nextReminder : undefined} />
             <MapDetails current={data?.current} language={language} now={now} retry={sync} />
           </>
@@ -156,7 +157,7 @@ export function App() {
             {!data && !syncing && <div className="empty-list">Apex Legends Status</div>}
           </>
         ) : view === 'stats' ? (
-          <RankedStats language={language} now={now} onBack={() => open('map')} />
+          <RankedStats language={language} now={now} onBack={() => open('map')} onCacheUntil={setStatsCachedUntil} />
         ) : view === 'schedule' ? (
           <>
             <PanelHeader language={language} title={t.schedule} onBack={() => open('map')} minimize={false}>
@@ -185,7 +186,8 @@ export function App() {
               }}
               language={language} setLanguage={lang => { setLanguage(lang); setMessage(''); }}
               now={now} checkedAt={checkedAt} fetchedAt={data?.fetchedAt}
-              stale={stale} sync={sync} refreshing={refreshing || loading}
+              cache={cacheLabel(language, !!data && stale, statsCachedUntil > now)}
+              sync={sync} refreshing={refreshing || loading}
             />
           </>
         )}
@@ -217,7 +219,7 @@ function compactDrag(expand: () => void, hint: string) {
   };
 }
 
-function Settings({ update, pinned, togglePin, language, setLanguage, now, checkedAt, fetchedAt, stale, sync, refreshing }: {
+function Settings({ update, pinned, togglePin, language, setLanguage, now, checkedAt, fetchedAt, cache, sync, refreshing }: {
   update: ReturnType<typeof useAppUpdate>;
   pinned: boolean;
   togglePin: () => void;
@@ -226,7 +228,7 @@ function Settings({ update, pinned, togglePin, language, setLanguage, now, check
   now: number;
   checkedAt?: string;
   fetchedAt?: string;
-  stale: boolean;
+  cache: string;
   sync: () => void;
   refreshing: boolean;
 }) {
@@ -250,8 +252,11 @@ function Settings({ update, pinned, togglePin, language, setLanguage, now, check
       </div>
       <div className="source">
         <div>
-          <a href={RANKED_URL} target="_blank" rel="noreferrer" title={t.source}>Apex Legends Status ↗</a>
-          <p className={stale ? 'stale' : ''}>{syncSummary(language, now, checkedAt, fetchedAt)}</p>
+          <div className="source-title">
+            <a href={RANKED_URL} target="_blank" rel="noreferrer" title={t.source}>Apex Legends Status ↗</a>
+            {cache && <small className="cache-label">{cache}</small>}
+          </div>
+          <p>{syncSummary(language, now, checkedAt, fetchedAt)}</p>
         </div>
         <SyncButton language={language} label={t.refresh} hint={t.syncHint} busy={refreshing} onSync={sync} />
       </div>

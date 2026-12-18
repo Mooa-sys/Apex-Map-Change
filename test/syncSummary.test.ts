@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { syncSummary } from '../src/renderer/src/language';
+import { cacheLabel, syncSummary } from '../src/renderer/src/language';
 
 describe('sync summary', () => {
   const checked = new Date(2026, 11, 31, 16, 42);
   const updated = new Date(2026, 11, 31, 16, 4).toISOString();
+
+  it('identifies the cached data in settings and hides the label when neither is cached', () => {
+    expect(cacheLabel('zh', false, false)).toBe('');
+    expect(cacheLabel('zh', true, false)).toBe('地图缓存');
+    expect(cacheLabel('zh', false, true)).toBe('赛季缓存');
+    expect(cacheLabel('zh', true, true)).toBe('地图和赛季缓存');
+    expect(cacheLabel('en', false, true)).toBe('Stats cached');
+    expect(cacheLabel('en', true, true)).toBe('Both cached');
+  });
 
   it('shows separate local check and publication times without repeating today', () => {
     expect(syncSummary('zh', checked.getTime(), checked.toISOString(), updated))

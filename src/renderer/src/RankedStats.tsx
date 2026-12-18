@@ -12,13 +12,20 @@ import './rankedStats.css';
 
 const RETRY_MS = 15 * 60_000;
 
+function expiresAt(data: RankedStatsData) {
+  return Math.min(Date.parse(data.fetchedAt), Date.parse(data.updatedAt)) + STATS_MAX_AGE_MS;
+}
+
+export function statsCacheUntil(result?: RankedStatsResponse) {
+  return result?.data && result.isStale ? expiresAt(result.data) : 0;
+}
+
 // Check the Worker shortly after its next publication, only while this page is mounted.
 export function nextStatsCheck(result: RankedStatsResponse | undefined, now: number): number {
   if (!result?.data) return RETRY_MS;
   const fetched = Date.parse(result.data.fetchedAt);
-  const oldest = Math.min(fetched, Date.parse(result.data.updatedAt));
   const untilPublication = nextStatsRun(fetched) + 2 * 60_000 - now;
-  const untilExpiry = oldest + STATS_MAX_AGE_MS - now;
+  const untilExpiry = expiresAt(result.data) - now;
   if (untilExpiry <= 0) return RETRY_MS;
   const delay = untilPublication > 0 ? untilPublication : RETRY_MS;
   return Math.min(untilExpiry, result.isStale ? Math.min(delay, RETRY_MS) : delay);
@@ -36,8 +43,8 @@ async function requestStats(force: boolean): Promise<RankedStatsResponse> {
   return response.json();
 }
 
-export function RankedStats({ language, now, onBack }: {
-  language: DisplayLanguage; now: number; onBack: () => void;
+export function RankedStats({ language, now, onBack, onCacheUntil }: {
+  language: DisplayLanguage; now: number; onBack: () => void; onCacheUntil: (expires: number) => void;
 }) {
   const [result, setResult] = useState<RankedStatsResponse>();
   const [attempt, setAttempt] = useState(0);
@@ -53,6 +60,7 @@ export function RankedStats({ language, now, onBack }: {
       const stats = await requestStats(force).catch(() => undefined);
       if (active) {
         setResult(stats);
+        onCacheUntil(statsCacheUntil(stats));
         setLoading(false);
         // A publication can fall inside the desktop's five-minute reuse window.
         timer = window.setTimeout(() => void load(true), nextStatsCheck(stats, Date.now()));
@@ -63,13 +71,12 @@ export function RankedStats({ language, now, onBack }: {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [attempt]);
+  }, [attempt, onCacheUntil]);
 
   const retry = () => { setLoading(true); setAttempt(n => n + 1); };
   const title = <>
     {t.stats}
     {data && <small>S{data.season} · {zh ? `第 ${data.split} 赛段` : `Split ${data.split}`}</small>}
-    {data && result.isStale && <small className="stale">{t.cache}</small>}
   </>;
   return (
     <>

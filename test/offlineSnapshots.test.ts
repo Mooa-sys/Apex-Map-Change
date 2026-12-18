@@ -1,4 +1,4 @@
-import { mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { createRankedStatsService } from '../src/main/rankedStats';
 import { STATS_MAX_AGE_MS } from '../src/shared/rankedStats';
 
 const hour = 3_600_000;
-const now = Date.UTC(2026, 4, 15, 9);
+const now = Date.UTC(2026, 4, 15, 9, 10);
 const fetchedAt = new Date(now - hour).toISOString();
 const ranked = {
   data: {
@@ -24,14 +24,14 @@ const stats = {
 
 async function setup() {
   const folder = await mkdtemp(join(tmpdir(), 'apex-offline-'));
-  const mapBundle = join(folder, 'ranked.json');
-  const mapCache = join(folder, 'cached-ranked.json');
-  const files = { bundledFile: join(folder, 'stats.json'), cacheFile: join(folder, 'cached-stats.json') };
+  const mapCache = join(folder, 'ranked.json');
+  const statsCache = join(folder, 'stats.json');
   vi.stubEnv('APEX_RANKED_API_URL', '');
+  vi.stubEnv('APEX_CNB_REPO', '');
   vi.stubEnv('APEX_GITCODE_REPO', 'owner/apex-data');
   onTestFinished(async () => {
     vi.unstubAllEnvs();
-    for (const path of [mapBundle, mapCache, files.bundledFile, files.cacheFile]) await rm(path, { force: true });
+    for (const path of [mapCache, statsCache]) await rm(path, { force: true });
     await rmdir(folder);
   });
   const clock = vi.fn(() => now);
@@ -40,58 +40,51 @@ async function setup() {
     return new Response(null, { status: 429 });
   });
   const openMaps = () => createMapService(mapCache,
-    (url, timeout) => downloadSchedule(request, url, timeout), clock, mapBundle);
-  const openStats = () => createRankedStatsService(request, clock, files);
-  return { mapBundle, statsBundle: files.bundledFile, clock, request, openMaps, openStats };
+    (url, timeout) => downloadSchedule(request, url, timeout), clock);
+  const openStats = () => createRankedStatsService(request, clock, { cacheFile: statsCache });
+  return { folder, mapCache, statsCache, clock, request, openMaps, openStats };
 }
 
-describe('offline snapshots', () => {
-  it('selects the active bundled slot on a cold start, then prefers a refreshed schedule', async () => {
-    const { mapBundle, openMaps, request } = await setup();
-    await writeFile(mapBundle, JSON.stringify(ranked));
+describe('local cache when both online sources are unavailable', () => {
+  it('shows no data on a first offline launch and lets manual refresh populate both caches', async () => {
+    const { folder, openMaps, openStats, request } = await setup();
     const service = openMaps();
-    expect(await service.getRotation()).toMatchObject({ isStale: true, data: { current: { map: 'E-District' } } });
-    expect(request).toHaveBeenCalledTimes(2);
-    request.mockResolvedValueOnce(Response.json({
-      ...ranked, data: { fetchedAt: new Date(now).toISOString(), upcoming: [],
-        current: { map: 'Storm Point', startMs: now, endMs: now + hour } }
-    }));
-    expect(await service.getRotation(true)).toMatchObject({ isStale: false, data: { current: { map: 'Storm Point' } } });
-    expect(await openMaps().getRotation()).toMatchObject({ isStale: true, data: { current: { map: 'Storm Point' } } });
-  });
-
-  it('uses bundled stats only as stale data and keeps the newer online result across an offline restart', async () => {
-    const { statsBundle, openStats, request, clock } = await setup();
-    await writeFile(statsBundle, JSON.stringify(stats));
     const getStats = openStats();
-    expect(await getStats()).toMatchObject({ isStale: true, data: { masterPlayers: 100 } });
-    expect(request).toHaveBeenCalledTimes(2);
-    const timestamp = new Date(now).toISOString();
-    request.mockResolvedValueOnce(Response.json({ ...stats, fetchedAt: timestamp, updatedAt: timestamp, masterPlayers: 120 }));
-    expect(await getStats(true)).toMatchObject({ isStale: false, data: { masterPlayers: 120 } });
-    expect(await openStats()()).toMatchObject({ isStale: true, data: { masterPlayers: 120 } });
-    clock.mockReturnValue(now + STATS_MAX_AGE_MS);
-    expect((await openStats()()).data).toBeNull();
+    expect(await service.getRotation()).toMatchObject({ data: null, isStale: false, error: 'ranked-sync-unavailable' });
+    expect(await getStats()).toEqual({ data: null, isStale: false });
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(await readdir(folder)).toEqual([]);
+
+    request.mockResolvedValueOnce(Response.json(ranked)).mockResolvedValueOnce(Response.json(stats));
+    expect(await service.getRotation(true)).toMatchObject({ isStale: false, data: { current: { map: 'E-District' } } });
+    expect(await getStats(true)).toMatchObject({ isStale: false, data: { masterPlayers: 100 } });
+    expect((await readdir(folder)).sort()).toEqual(['ranked.json', 'stats.json']);
   });
 
-  it('never extends a bundled schedule past its last slot or stats to 24 hours', async () => {
-    const { mapBundle, statsBundle, openMaps, openStats, clock } = await setup();
-    await writeFile(mapBundle, JSON.stringify(ranked));
-    await writeFile(statsBundle, JSON.stringify(stats));
+  it('reads validated local data across an offline restart and stops displaying it at expiry', async () => {
+    const { openMaps, openStats, request, clock } = await setup();
+    clock.mockReturnValue(now - hour);
+    request.mockResolvedValueOnce(Response.json(ranked)).mockResolvedValueOnce(Response.json(stats));
+    expect((await openMaps().getRotation()).data?.current.map).toBe('Olympus');
+    expect((await openStats()()).data?.masterPlayers).toBe(100);
+
+    clock.mockReturnValue(now);
+    expect(await openMaps().getRotation()).toMatchObject({ isStale: true, data: { current: { map: 'E-District' } } });
+    expect(await openStats()()).toMatchObject({ isStale: true, data: { masterPlayers: 100 } });
     clock.mockReturnValue(now + hour);
     expect((await openMaps().getRotation()).data).toBeNull();
     clock.mockReturnValue(Date.parse(fetchedAt) + STATS_MAX_AGE_MS);
     expect((await openStats()()).data).toBeNull();
   });
 
-  it('ignores malformed JSON and invalid data in bundled files', async () => {
-    const { mapBundle, statsBundle, openMaps, openStats } = await setup();
+  it('ignores malformed JSON and invalid local data', async () => {
+    const { mapCache, statsCache, openMaps, openStats } = await setup();
     for (const [mapText, statsText] of [
       ['{', '{'],
-      [JSON.stringify({ ...ranked, data: { ...ranked.data, current: null } }), JSON.stringify({ ...stats, masterPlayers: -1 })]
+      [JSON.stringify({ fetchedAt, slots: [null, ...ranked.data.upcoming] }), JSON.stringify({ ...stats, masterPlayers: -1 })]
     ]) {
-      await writeFile(mapBundle, mapText);
-      await writeFile(statsBundle, statsText);
+      await writeFile(mapCache, mapText);
+      await writeFile(statsCache, statsText);
       expect((await openMaps().getRotation()).data).toBeNull();
       expect((await openStats()()).data).toBeNull();
     }

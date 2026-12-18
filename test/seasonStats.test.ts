@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { createRankedStatsService } from '../src/main/rankedStats';
-import { RankedStatsView, nextStatsCheck, seasonRemaining } from '../src/renderer/src/RankedStats';
+import { RankedStatsView, nextStatsCheck, seasonRemaining, statsCacheUntil } from '../src/renderer/src/RankedStats';
 import { SEASON_COUNTDOWN_URL, STATS_MAX_AGE_MS, STATS_URL, type RankedStatsData } from '../src/shared/rankedStats';
 
 const stats: RankedStatsData = {
@@ -14,6 +14,13 @@ const payload = { ...stats, isStale: false };
 const now = Date.parse(stats.fetchedAt);
 
 describe('season stats', () => {
+  it('only reports cached stats to settings until their earliest expiration', () => {
+    expect(statsCacheUntil()).toBe(0);
+    expect(statsCacheUntil({ data: null, isStale: true })).toBe(0);
+    expect(statsCacheUntil({ data: stats, isStale: false })).toBe(0);
+    expect(statsCacheUntil({ data: stats, isStale: true })).toBe(Date.parse(stats.updatedAt) + STATS_MAX_AGE_MS);
+  });
+
   it('keeps exact days, hours and minutes visible until the countdown ends', () => {
     expect(seasonRemaining(86_400_000, 'zh')).toBe('1 天 0 小时');
     expect(seasonRemaining(3_600_000, 'zh')).toBe('1 小时 0 分钟');

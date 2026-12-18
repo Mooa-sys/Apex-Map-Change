@@ -1,6 +1,6 @@
 {
   "name": "apex-mapchange",
-  "version": "3.0.6",
+  "version": "3.0.7",
   "author": "Mooa-sys",
   "description": "A small Windows desktop widget for Apex Legends ranked map rotation.",
   "license": "MIT",
@@ -16,10 +16,10 @@
     "test:upgrade": "powershell.exe -NoProfile -File build/installer/check-update.ps1",
     "gitcode:prepare": "vite-node scripts/gitcode.ts prepare",
     "gitcode:check": "vite-node scripts/gitcode.ts check",
+    "cnb:check": "vite-node scripts/gitcode.ts cnb",
     "deploy:cloudflare": "powershell.exe -NoProfile -File scripts/deploy-cloudflare.ps1",
     "package:win": "npm run build && electron-builder --win dir",
     "package:setup": "npm run build && node build/installer/package.cjs",
-    "package:setup:cached": "npm run build && vite-node scripts/gitcode.ts bundle && node build/installer/package.cjs",
     "package:portable:stable": "npm run package:portable",
     "package:portable": "npm run build && electron-builder --win portable"
   },
@@ -50,6 +50,7 @@
     },
     "files": [
       "out/main/**/*",
+      "!out/main/snapshots/**/*",
       "out/preload/**/*",
       "out/renderer/**/*",
       "build/icon.png",

@@ -3,18 +3,20 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { DEFAULT_RANKED_API_URL } from '../src/main/mapService';
 import { gitCodeRawUrl, type GitCodeFile } from '../src/shared/gitcode';
+import { cnbRawUrl } from '../src/shared/cnb';
 import { validateRankedSlots } from '../src/shared/rankedSchedule';
 import { rankedMapsResponse } from '../workers/tracker-proxy/src/rankedMaps';
 import { rankedStatsResponse } from '../workers/tracker-proxy/src/rankedStats';
 
 // All modes are read-only on the network. No GitCode token on the desktop.
 async function main() {
-  const [mode, repo = process.env.APEX_GITCODE_REPO] = process.argv.slice(2);
-  if (mode !== 'prepare' && mode !== 'check' && mode !== 'bundle') throw new Error('请选择 prepare、check 或 bundle。');
-  const output = resolve(mode === 'bundle' ? 'out/main/snapshots' : 'release/gitcode');
+  const [mode, repo] = process.argv.slice(2);
+  if (mode !== 'prepare' && mode !== 'check' && mode !== 'cnb') throw new Error('请选择 prepare、check 或 cnb。');
   function read(file: GitCodeFile, path: string) {
-    const url = mode === 'check' ? gitCodeRawUrl(file, repo) : new URL(path, DEFAULT_RANKED_API_URL).href;
-    if (!url) throw new Error('请指定公开仓库，例如 npm run gitcode:check -- 用户名/apex-map-data');
+    const url = mode === 'prepare' ? new URL(path, DEFAULT_RANKED_API_URL).href
+      : mode === 'cnb' ? cnbRawUrl(file, repo ?? process.env.APEX_CNB_REPO)
+      : gitCodeRawUrl(file, repo ?? process.env.APEX_GITCODE_REPO);
+    if (!url) throw new Error(`请指定公开仓库，例如 npm run ${mode === 'cnb' ? 'cnb' : 'gitcode'}:check -- 组织名/apex-map-data`);
     // curl honors HTTPS_PROXY even on Node versions without built-in proxy support.
     const result = execFileSync(process.platform === 'win32' ? 'curl.exe' : 'curl', [
       '--disable', '--silent', '--show-error', '--max-time', '12', '--header', 'Accept: application/json',
@@ -43,10 +45,11 @@ async function main() {
   if (ranked.isStale || maps.isStale || stats.isStale || distribution.isStale) {
     throw new Error('数据已超过预计更新时间，请检查定时任务或稍后重试。');
   }
-  if (mode === 'check') {
-    console.log('GitCode 两个文件均可匿名读取，内容校验通过。');
+  if (mode !== 'prepare') {
+    console.log(`${mode === 'cnb' ? 'CNB' : 'GitCode'} 两个文件均可匿名读取，内容校验通过。`);
     return;
   }
+  const output = resolve('release/gitcode');
   await mkdir(output, { recursive: true });
   for (const [name, data] of [['ranked.json', ranked], ['stats.json', stats]] as const) {
     await writeFile(resolve(output, name), JSON.stringify(data, null, 2) + '\n');

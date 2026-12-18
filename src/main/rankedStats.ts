@@ -9,12 +9,17 @@ import { saveRankedCache } from './rankedCache';
 const STATS_API_URL = new URL('/api/ranked-stats', DEFAULT_RANKED_API_URL).href;
 const CACHE_TTL = 5 * 60_000;
 
-type StatsFiles = { cacheFile: string; bundledFile?: string };
+function publicationDueAt(data: RankedStatsData) {
+  return nextStatsRun(Date.parse(data.fetchedAt)) + 2 * 60_000;
+}
+
+function isOverdue(data: RankedStatsData, now: number) {
+  return now >= publicationDueAt(data) || now - Date.parse(data.updatedAt) >= 2 * STATS_INTERVAL_MS;
+}
 
 async function readStoredStats(file: string, now: number): Promise<RankedStatsData | null> {
   try {
-    // Bundled JSON uses the public API format. Always derive cache status locally.
-    const { isStale, ...data } = JSON.parse(await readFile(file, 'utf8'));
+    const data: unknown = JSON.parse(await readFile(file, 'utf8'));
     return isRankedStatsData(data, now) ? data : null;
   } catch {
     return null;
@@ -24,7 +29,7 @@ async function readStoredStats(file: string, now: number): Promise<RankedStatsDa
 export function createRankedStatsService(
   request: (url: string, init: RequestInit) => Promise<Response>,
   clock = Date.now,
-  files?: StatsFiles
+  files?: { cacheFile: string }
 ) {
   let cached: RankedStatsData | null = null;
   let stale = false;
@@ -34,8 +39,7 @@ export function createRankedStatsService(
 
   function snapshot(now: number): RankedStatsResponse {
     if (!isRankedStatsData(cached, now)) return { data: null, isStale: false };
-    const oldDistribution = now - Date.parse(cached.updatedAt) >= 2 * STATS_INTERVAL_MS;
-    return { data: cached, isStale: stale || now >= nextPublication || oldDistribution };
+    return { data: cached, isStale: stale || isOverdue(cached, now) };
   }
 
   async function read(url: string, timeoutMs: number) {
@@ -60,14 +64,16 @@ export function createRankedStatsService(
   async function download(): Promise<RankedStatsResponse> {
     if (files && !isRankedStatsData(cached, clock())) {
       cached = await readStoredStats(files.cacheFile, clock());
-      if (!cached && files.bundledFile) cached = await readStoredStats(files.bundledFile, clock());
     }
     try {
-      const { data, isStale } = await readRankedSource(STATS_API_URL, 'stats.json', 10_000, read);
+      const { data, isStale } = await readRankedSource(
+        STATS_API_URL, 'stats.json', 10_000, read,
+        value => !value.isStale && !isOverdue(value.data, clock())
+      );
       cached = data;
       stale = isStale;
       checkedAt = clock();
-      nextPublication = nextStatsRun(Date.parse(data.fetchedAt)) + 2 * 60_000;
+      nextPublication = publicationDueAt(data);
       if (files) await saveRankedCache(files.cacheFile, data);
     } catch {
       stale = true;

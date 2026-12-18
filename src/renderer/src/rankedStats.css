@@ -66,4 +66,3 @@ a.season-countdown:hover > span { color: #ff958f; }
   visibility: hidden;
 }
 .rank-updated:is(:hover, :focus-visible) .rank-fetched { visibility: visible; }
-.stats .panel-header .stale { color: #ffce90; }

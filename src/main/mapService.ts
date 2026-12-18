@@ -78,19 +78,10 @@ async function readSnapshot(file: string, now: number): Promise<Snapshot | null>
   }
 }
 
-async function readBundledSnapshot(file: string, now: number): Promise<Snapshot | null> {
-  try {
-    return parseResponse(await readFile(file, 'utf8'), now).snapshot;
-  } catch {
-    return null;
-  }
-}
-
 export function createMapService(
   cacheFile: string,
   download: (url: string, timeoutMs: number) => Promise<string> = (url, timeout) => downloadSchedule(fetch, url, timeout),
-  clock = Date.now,
-  bundledFile?: string
+  clock = Date.now
 ) {
   let pending: Promise<RotationResponse> | undefined;
   let checkedWorker = false;
@@ -100,9 +91,6 @@ export function createMapService(
   async function read(): Promise<RotationResponse> {
     const now = clock();
     let snapshot = await readSnapshot(cacheFile, now);
-    if (!snapshot && bundledFile && !process.env.APEX_RANKED_API_URL?.trim()) {
-      snapshot = await readBundledSnapshot(bundledFile, now);
-    }
     const cachedAt = snapshot ? Date.parse(snapshot.fetchedAt) : 0;
     // Another instance may have replaced our stale snapshot during backoff.
     if (failure && cachedAt > failure.cachedAt) failure = undefined;
@@ -114,7 +102,8 @@ export function createMapService(
         const customUrl = process.env.APEX_RANKED_API_URL?.trim();
         const result = await readRankedSource(
           customUrl || DEFAULT_RANKED_API_URL, customUrl ? undefined : 'ranked.json', TIMEOUT_MS,
-          async (url, timeout) => parseResponse(await download(url, timeout), clock())
+          async (url, timeout) => parseResponse(await download(url, timeout), clock()),
+          value => !value.stale && Date.parse(value.snapshot.fetchedAt) >= cachedAt
         );
         stale = result.stale || Date.parse(result.snapshot.fetchedAt) < cachedAt;
         // The Worker may return the same publication for many successful checks.

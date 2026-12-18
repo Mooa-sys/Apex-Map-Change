@@ -27,10 +27,9 @@ function remainingLabel(ms: number, language: DisplayLanguage) {
 type DisplayProps = { language: DisplayLanguage; now: number };
 type ReminderControls = ReturnType<typeof useReminders>;
 
-export function MapCaption({ next, reminder, language, now, stale, syncing }: DisplayProps & {
+export function MapCaption({ next, reminder, language, now, syncing }: DisplayProps & {
   next?: RotationEntry;
   reminder?: RotationEntry;
-  stale: boolean;
   syncing: boolean;
 }) {
   const t = copy[language];
@@ -46,7 +45,6 @@ export function MapCaption({ next, reminder, language, now, stale, syncing }: Di
         ) : t.current}
       </span>
       {target && <time>{reminder ? when : target.start}</time>}
-      {stale && <small>{t.cache}</small>}
     </span>
   );
 }
