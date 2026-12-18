@@ -17,5 +17,5 @@
     "jsx": "react-jsx",
     "types": ["node", "vitest/globals"]
   },
-  "include": ["electron.vite.config.ts", "src", "test"]
+  "include": ["electron.vite.config.ts", "src", "test", "scripts/gitcode.ts"]
 }

@@ -90,9 +90,13 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  const cache = join(process.env.LOCALAPPDATA || app.getPath('appData'), 'ApexMapChange', 'ranked.json');
+  const cacheDir = join(process.env.LOCALAPPDATA || app.getPath('appData'), 'ApexMapChange');
+  const bundledDir = join(__dirname, 'snapshots');
+  const bundled = (name: string) => app.isPackaged && existsSync(bundledDir) ? join(bundledDir, name) : undefined;
   // Use the desktop's network settings, including the user's system proxy.
-  const service = createMapService(cache, () => downloadSchedule((url, init) => electron.net.fetch(url, init)));
+  const service = createMapService(join(cacheDir, 'ranked.json'), (url, timeout) =>
+    downloadSchedule((target, init) => electron.net.fetch(target, init), url, timeout),
+    Date.now, bundled('ranked.json'));
   if (process.argv.includes('--sync-ranked')) {
     const result = await service.getRotation(true);
     app.exit(result.error ? 1 : 0);
@@ -118,7 +122,9 @@ app.whenReady().then(async () => {
   const api = await startRankedApi(service).catch(() => null);
   if (api) app.once('before-quit', api.close);
   ipcMain.handle('map-rotation:get', (_event, force?: boolean) => (api ?? service).getRotation(Boolean(force)));
-  const getRankedStats = createRankedStatsService((url, init) => electron.net.fetch(url, init));
+  const getRankedStats = createRankedStatsService((url, init) => electron.net.fetch(url, init), Date.now, {
+    cacheFile: join(cacheDir, 'stats.json'), bundledFile: bundled('stats.json')
+  });
   ipcMain.handle('ranked-stats:get', (_event, force?: boolean) => getRankedStats(Boolean(force)));
   const updates = createAppUpdateService(version, app.getPath('temp'), (url, init) => electron.net.fetch(url, init));
   let launching = false;

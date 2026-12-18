@@ -116,8 +116,10 @@ export async function updateRankedStats(storage: ScheduleStorage) {
 }
 
 export async function readRankedStats(storage: ScheduleStorage) {
-  const value = await storage.get(STATS_KEY, 'json');
-  const now = Date.now();
+  return rankedStatsResponse(await storage.get(STATS_KEY, 'json'));
+}
+
+export function rankedStatsResponse(value: unknown, now = Date.now()) {
   if (!isRankedStatsData(value, now)) return null;
   const expected = nextStatsRun(Date.parse(value.fetchedAt));
   const sinceUpdate = now - Date.parse(value.updatedAt);

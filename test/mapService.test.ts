@@ -19,6 +19,9 @@ function payload(fetchedAt = start, first = 'E-District') {
 }
 
 async function setup() {
+  vi.stubEnv('APEX_GITCODE_REPO', '');
+  vi.stubEnv('APEX_RANKED_API_URL', '');
+  onTestFinished(() => { vi.unstubAllEnvs(); });
   const directory = await mkdtemp(join(tmpdir(), 'apex-ranked-'));
   const file = join(directory, 'ranked.json');
   onTestFinished(async () => {
@@ -49,11 +52,8 @@ describe('ranked map service', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify(payload())))
       .mockResolvedValueOnce(new Response('unavailable', { status: 503 }));
     vi.stubGlobal('fetch', request);
-    vi.stubEnv('APEX_RANKED_API_URL', '');
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-      vi.unstubAllEnvs();
-    });
+    vi.stubEnv('APEX_GITCODE_REPO', 'owner/apex-data');
+    onTestFinished(() => { vi.unstubAllGlobals(); });
     const client = createMapService(file, undefined, clock);
     expect((await client.getRotation()).isStale).toBe(false);
     expect(request).toHaveBeenCalledWith(DEFAULT_RANKED_API_URL, expect.objectContaining({
@@ -64,6 +64,60 @@ describe('ranked map service', () => {
     expect((await client.getRotation(true)).isStale).toBe(true);
     expect(request.mock.calls[1][0]).toBe(localUrl);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back once on a timeout, validates the whole schedule and selects the current slot locally', async () => {
+    const { file, clock } = await setup();
+    clock.mockReturnValue(start + slot);
+    vi.stubEnv('APEX_GITCODE_REPO', 'owner/apex-data');
+    const request = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload()), {
+        headers: { 'Content-Type': 'application/octet-stream' }
+      }));
+    vi.stubGlobal('fetch', request);
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const service = createMapService(file, undefined, clock);
+    const first = service.getRotation();
+    expect(service.getRotation(true)).toBe(first);
+    expect(await first).toMatchObject({ isStale: false, error: null, data: { current: { map: 'Kings Canyon' } } });
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      DEFAULT_RANKED_API_URL, 'https://api.gitcode.com/api/v5/repos/owner/apex-data/raw/ranked.json'
+    ]);
+    expect(request.mock.calls[1][1]).toMatchObject({
+      credentials: 'omit', redirect: 'error', cache: 'no-store', signal: expect.any(AbortSignal)
+    });
+    clock.mockReturnValue(start + 2 * slot);
+    expect((await service.getRotation()).data?.current.map).toBe("World's Edge");
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(await readFile(file, 'utf8')).slots).toHaveLength(13);
+  });
+
+  it('tries the mirror on malformed responses and never replaces a newer cache with an old mirror', async () => {
+    const { clock, download, service } = await setup();
+    vi.stubEnv('APEX_GITCODE_REPO', 'owner/apex-data');
+    clock.mockReturnValue(start + 5 * minute);
+    download.mockResolvedValueOnce(JSON.stringify({ data: null }));
+    expect((await service.getRotation()).isStale).toBe(false);
+    expect(download).toHaveBeenNthCalledWith(1, DEFAULT_RANKED_API_URL, 3000);
+    expect(download).toHaveBeenNthCalledWith(2, 'https://api.gitcode.com/api/v5/repos/owner/apex-data/raw/ranked.json', 9000);
+    download.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(JSON.stringify(payload(start, 'Olympus')));
+    expect(await service.getRotation(true)).toMatchObject({ isStale: true, data: { current: { map: 'E-District' } } });
+    expect(download).toHaveBeenCalledTimes(4);
+    expect((await service.getRotation(true)).isStale).toBe(false);
+    expect(download).toHaveBeenCalledTimes(5);
+    expect(download).toHaveBeenLastCalledWith(DEFAULT_RANKED_API_URL, 3000);
+  });
+
+  it('recomputes freshness for a static mirror and rejects a schedule past its last slot', async () => {
+    const { clock, download, service } = await setup();
+    vi.stubEnv('APEX_GITCODE_REPO', 'owner/apex-data');
+    download.mockResolvedValue(JSON.stringify(payload())).mockResolvedValueOnce('invalid');
+    clock.mockReturnValue(tomorrow + 2 * minute);
+    expect(await service.getRotation()).toMatchObject({ isStale: true, data: { current: { startMs: tomorrow } } });
+    clock.mockReturnValue(start + 13 * slot);
+    expect((await service.getRotation()).data).toBeNull();
+    expect(download).toHaveBeenCalledTimes(4);
   });
 
   it('shares concurrent downloads and advances at the published boundary without fetching again', async () => {

@@ -40,16 +40,21 @@ export async function updateRankedMaps(storage: ScheduleStorage): Promise<Snapsh
   return snapshot;
 }
 
+export function rankedMapsResponse(snapshot: Snapshot, now = Date.now()): RotationResponse | null {
+  const data = rankedRotation(snapshot.slots, now, snapshot.fetchedAt, 'Asia/Shanghai');
+  if (!data) return null;
+  const latestSync = Math.floor((now - SYNC_UTC - 120_000) / DAY) * DAY + SYNC_UTC;
+  const isStale = Date.parse(snapshot.fetchedAt) < latestSync;
+  return { data, isStale, error: isStale ? 'ranked-sync-delayed' : null };
+}
+
 export async function getRankedMaps(storage: ScheduleStorage): Promise<RotationResponse> {
   try {
     // Reads select the active slot at request time without scraping the site again.
     // Seed empty KV on first deployment or after the published window has ended.
     const snapshot = await readSnapshot(storage, Date.now()) ?? await updateRankedMaps(storage);
-    const now = Date.now();
-    const data = rankedRotation(snapshot.slots, now, snapshot.fetchedAt, 'Asia/Shanghai');
-    const latestSync = Math.floor((now - SYNC_UTC - 120_000) / DAY) * DAY + SYNC_UTC;
-    const isStale = Date.parse(snapshot.fetchedAt) < latestSync;
-    if (data) return { data, isStale, error: isStale ? 'ranked-sync-delayed' : null };
+    const result = rankedMapsResponse(snapshot);
+    if (result) return result;
   } catch (error) {
     console.error('Ranked schedule unavailable', error);
   }

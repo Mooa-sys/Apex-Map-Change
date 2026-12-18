@@ -1,9 +1,22 @@
-import { getRankedMaps, updateRankedMaps, type ScheduleStorage } from './rankedMaps';
-import { readRankedStats, STATS_CRON, updateRankedStats } from './rankedStats';
+import { DEFAULT_GITCODE_REPO, type GitCodeFile } from '../../../src/shared/gitcode';
+import { GitCodeError, publishGitCodeFile } from './gitcode';
+import { getRankedMaps, rankedMapsResponse, updateRankedMaps, type ScheduleStorage } from './rankedMaps';
+import { rankedStatsResponse, readRankedStats, STATS_CRON, updateRankedStats } from './rankedStats';
 
 export interface Env {
   TRACKER_GG_API_KEY?: string;
+  GITCODE_REPO?: string;
+  GITCODE_TOKEN?: string;
   RANKED_SCHEDULE: ScheduleStorage;
+}
+
+async function mirrorSnapshot(env: Env, file: GitCodeFile, snapshot: () => unknown) {
+  if (!env.GITCODE_TOKEN) return;
+  try {
+    await publishGitCodeFile(env.GITCODE_REPO ?? DEFAULT_GITCODE_REPO, env.GITCODE_TOKEN, file, snapshot());
+  } catch (error) {
+    console.warn('GitCode mirror failed for', file, error instanceof GitCodeError ? error.message : 'unexpected error');
+  }
 }
 
 const TRACKER_PREDATOR_INSIGHTS_URL =
@@ -202,8 +215,14 @@ async function fetchRankedStatsWithFallback(env: Env): Promise<{
 
 export default {
   async scheduled(event: { cron: string; scheduledTime: number }, env: Env): Promise<void> {
-    if (event.cron === STATS_CRON) await updateRankedStats(env.RANKED_SCHEDULE);
-    else if (event.cron === '0 1 * * *') await updateRankedMaps(env.RANKED_SCHEDULE);
+    // Publish the newly validated result directly. A KV read after put can still return older data.
+    if (event.cron === STATS_CRON) {
+      const stats = await updateRankedStats(env.RANKED_SCHEDULE);
+      await mirrorSnapshot(env, 'stats.json', () => rankedStatsResponse(stats));
+    } else if (event.cron === '0 1 * * *') {
+      const maps = await updateRankedMaps(env.RANKED_SCHEDULE);
+      await mirrorSnapshot(env, 'ranked.json', () => rankedMapsResponse(maps));
+    }
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {

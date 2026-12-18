@@ -39,6 +39,37 @@ Windows 下从仓库根目录执行 `npm run deploy:cloudflare`。脚本在需�
 
 新版赛季统计和地图日程都无需密钥。仅旧版兼容接口 `/ranked-stats` 可选用 Worker Secret `TRACKER_GG_API_KEY`。没有该密钥或 Tracker.gg 暂不可用时，旧接口读取 apexranked.com。不要将真实密钥写入源码或客户端。
 
+## GitCode 备用源
+
+该功能可选。桌面端仅在 Cloudflare 请求失败或响应无效时尝试备用源。Worker 在定时更新 KV 成功后，将日程写入 `ranked.json`，每四小时将赛季统计写入 `stats.json`。两份文件分别匹配 `/api/ranked` 和 `/api/ranked-stats` 的响应结构。日程内的 `current` 表示写入时的地图，客户端会用所有时段的时间戳重新计算。
+
+当前备用仓库为 [MooAisme/apex-map-data](https://gitcode.com/MooAisme/apex-map-data)。在项目根目录运行 `npm run gitcode:check` 即可匿名验证[地图](https://api.gitcode.com/api/v5/repos/MooAisme/apex-map-data/raw/ranked.json)和[赛季](https://api.gitcode.com/api/v5/repos/MooAisme/apex-map-data/raw/stats.json)两份数据，无需令牌。
+
+### 使用自己的仓库
+
+1. 登录 [GitCode](https://gitcode.com/)，按[新建项目说明](https://docs.gitcode.com/docs/start/quick/)创建**公开代码仓**，建议使用 `apex-map-data`，勾选初始化 README，保留默认分支。只放公开数据，勿上传应用源码、配置文件或令牌。
+2. 在能访问现有 Worker 的网络下，从项目根目录运行 `npm run gitcode:prepare`。命令校验两份线上数据，将文件写入 `release/gitcode/`，不会上传。也可跳过手动上传，等待下方的定时任务分别首次发布。
+3. 在 GitCode 网页将两个 JSON 文件上传到默认分支**根目录**，提交后运行以下命令。用地址栏中的实际仓库路径替换示例中的 `your-name/apex-map-data`。
+
+```powershell
+npm run gitcode:check -- your-name/apex-map-data
+$env:APEX_GITCODE_REPO = 'your-name/apex-map-data'
+npm run dev
+```
+
+检查命令通过 [GitCode Raw API](https://docs.gitcode.com/docs/apis/get-api-v-5-repos-owner-repo-raw-path/) 匿名读取默认分支上的两个文件，校验内容、时段和更新时间。预览域名可能返回 403，匿名 API 也可能限流并返回 429。限流后请稍后再试。以上两个命令行工具需要系统的 curl。
+
+桌面端使用 Electron 网络模块。主接口有 3 秒响应时间，失败后地图和赛季分别留出 9 秒和 7 秒读取备用源。两边都失败时沿用已有缓存规则。若已设置 `APEX_RANKED_API_URL`，地图只请求该自定义地址，测试默认路径前请清除此变量。
+
+### 自动更新与发布
+
+1. 在 [共享配置](../../src/shared/gitcode.ts) 将 `DEFAULT_GITCODE_REPO` 设为实际的 `用户名/仓库名`。该路径公开，Worker 和桌面端共用。发布新客户端需要重新构建。仅在本机设置 `APEX_GITCODE_REPO` 不会改变其他用户已安装的版本。
+2. 在 GitCode 的「个人设置 → 访问令牌 → 新建访问令牌」中，按[官方指引](https://docs.gitcode.com/docs/help/home/user_center/security_management/user_pat/)为此用途创建有期限的令牌。需要能读取并提交该仓库的文件，如可选范围，仅授权目标仓库。不要开启无关的组织、Issue 或 Webhook 管理权限。确认该身份允许直接向默认分支提交。
+3. 在 Cloudflare 控制台打开 `apex-tracker-proxy` 的「设置 → 变量和机密」，新增 **Secret** 类型 `GITCODE_TOKEN`，仅在该处填入令牌。也可以在已登录 Cloudflare 的 `workers/tracker-proxy` 目录运行 `npx wrangler secret put GITCODE_TOKEN`，按提示输入。请勿把令牌写进前端、源码、普通变量或命令行参数。若要单独覆盖 Worker 的目标仓库，可设置普通变量 `GITCODE_REPO`，需与客户端读取的仓库一致。
+4. 在项目根目录运行 `npm run deploy:cloudflare` 发布 Worker。地图在北京时间 09:00、赛季在 00:10 起每四小时分别同步。同步失败只记入 Worker 日志，检查 `GitCode mirror failed`、令牌有效期和分支权限。普通客户端请求不会触发写入。发布后用 `npm run gitcode:check` 验证两份文件。
+
+删除 Worker 的 `GITCODE_TOKEN` 可停止写入。桌面端将 `APEX_GITCODE_REPO` 设为 `off` 并重启可临时停用备用源。若公开仓库即将转让或删除，先让用户切换到已停用或更新备用地址的版本。
+
 ## 本地联调
 
 在当前 Worker 目录执行以下命令。仅在调试 Tracker.gg 时才需要从 `.dev.vars.example` 复制本地变量文件 `.dev.vars`。

@@ -1,24 +1,28 @@
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { rankedRotation, type RotationResponse } from '../shared/mapRotation';
 import { validateRankedSlots, type RankedSlot } from '../shared/rankedSchedule';
+import { readRankedSource } from './rankedSource';
+import { saveRankedCache } from './rankedCache';
 
 export const DEFAULT_RANKED_API_URL = 'https://apex-tracker-proxy.mmfan404.workers.dev/api/ranked';
 const DAY = 86_400_000;
 const GRACE = 2 * 60_000;
 const RETRY = 15 * 60_000;
+const TIMEOUT_MS = 12_000;
 
 type Snapshot = { fetchedAt: string; checkedAt?: string; slots: RankedSlot[] };
 
 export async function downloadSchedule(
-  request: (url: string, init: RequestInit) => Promise<Response> = fetch
+  request: (url: string, init: RequestInit) => Promise<Response> = fetch,
+  url = process.env.APEX_RANKED_API_URL?.trim() || DEFAULT_RANKED_API_URL,
+  timeoutMs = TIMEOUT_MS
 ): Promise<string> {
-  const response = await request(process.env.APEX_RANKED_API_URL?.trim() || DEFAULT_RANKED_API_URL, {
+  const response = await request(url, {
     headers: { Accept: 'application/json' },
     credentials: 'omit',
     redirect: 'error',
     cache: 'no-store',
-    signal: AbortSignal.timeout(12_000)
+    signal: AbortSignal.timeout(timeoutMs)
   });
   if (!response.ok) throw new Error('Ranked API unavailable');
   return response.text();
@@ -74,18 +78,20 @@ async function readSnapshot(file: string, now: number): Promise<Snapshot | null>
   }
 }
 
-async function saveSnapshot(file: string, snapshot: Snapshot) {
-  await mkdir(dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
+async function readBundledSnapshot(file: string, now: number): Promise<Snapshot | null> {
   try {
-    await writeFile(temp, JSON.stringify(snapshot), 'utf8');
-    await rename(temp, file);
-  } finally {
-    await unlink(temp).catch(() => {});
+    return parseResponse(await readFile(file, 'utf8'), now).snapshot;
+  } catch {
+    return null;
   }
 }
 
-export function createMapService(cacheFile: string, download: () => Promise<string> = downloadSchedule, clock = Date.now) {
+export function createMapService(
+  cacheFile: string,
+  download: (url: string, timeoutMs: number) => Promise<string> = (url, timeout) => downloadSchedule(fetch, url, timeout),
+  clock = Date.now,
+  bundledFile?: string
+) {
   let pending: Promise<RotationResponse> | undefined;
   let checkedWorker = false;
   let forceRequested = false;
@@ -94,6 +100,9 @@ export function createMapService(cacheFile: string, download: () => Promise<stri
   async function read(): Promise<RotationResponse> {
     const now = clock();
     let snapshot = await readSnapshot(cacheFile, now);
+    if (!snapshot && bundledFile && !process.env.APEX_RANKED_API_URL?.trim()) {
+      snapshot = await readBundledSnapshot(bundledFile, now);
+    }
     const cachedAt = snapshot ? Date.parse(snapshot.fetchedAt) : 0;
     // Another instance may have replaced our stale snapshot during backoff.
     if (failure && cachedAt > failure.cachedAt) failure = undefined;
@@ -102,14 +111,16 @@ export function createMapService(cacheFile: string, download: () => Promise<stri
       checkedWorker = true;
       let stale: boolean;
       try {
-        const json = await download();
-        const received = clock();
-        const result = parseResponse(json, received);
+        const customUrl = process.env.APEX_RANKED_API_URL?.trim();
+        const result = await readRankedSource(
+          customUrl || DEFAULT_RANKED_API_URL, customUrl ? undefined : 'ranked.json', TIMEOUT_MS,
+          async (url, timeout) => parseResponse(await download(url, timeout), clock())
+        );
         stale = result.stale || Date.parse(result.snapshot.fetchedAt) < cachedAt;
         // The Worker may return the same publication for many successful checks.
-        if (!stale) result.snapshot.checkedAt = new Date(received).toISOString();
+        if (!stale) result.snapshot.checkedAt = new Date(clock()).toISOString();
         if (!stale || !snapshot) {
-          await saveSnapshot(cacheFile, result.snapshot);
+          await saveRankedCache(cacheFile, result.snapshot);
           snapshot = result.snapshot;
         }
       } catch {
