@@ -1,0 +1,42 @@
+.sync-status {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #dbe2ed;
+  font-size: 13px;
+  animation: show-sync 140ms ease-out 80ms backwards;
+}
+@keyframes show-sync { from { opacity: 0; } }
+.sync-mark {
+  display: block;
+  width: 56px;
+  --cycle: 3.2s;
+}
+/* The highlight starts and ends outside the fixed silhouette. */
+.sync-light {
+  animation: sync-light var(--cycle) linear infinite;
+}
+.sync-core {
+  animation: sync-lift var(--cycle) ease-in-out infinite;
+}
+@keyframes sync-light {
+  to { transform: translateY(-52px); }
+}
+@keyframes sync-lift {
+  20% { fill: #ffa787; }
+  40% { transform: translateY(-1.5px); }
+  64% { fill: #ff534e; }
+  86%, 100% { transform: none; }
+}
+.sync-button:disabled { opacity: 1; }
+.sync-button .sync-mark { width: 25px; }
+/* A cache hit can end the button feedback before the full sweep reaches the mark. */
+.sync-button :is(.sync-light, .sync-core) { animation-delay: -400ms; }
+.map .hero.syncing { flex-grow: 1; background: var(--surface); }
+.compact .sync-status { flex-direction: row; font-size: 12px; gap: 9px; }
+.compact .sync-mark { width: 34px; }
+.caption .sync-mark { width: 20px; margin-inline: -2px; }
+.compact .caption .sync-mark { width: 17px; }

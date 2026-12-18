@@ -7,6 +7,7 @@ import {
 } from '../../shared/rankedStats';
 import { copy } from './language';
 import { PanelHeader } from './PanelHeader';
+import { SyncButton, SyncStatus } from './SyncIndicator';
 import './rankedStats.css';
 
 const RETRY_MS = 15 * 60_000;
@@ -75,10 +76,10 @@ export function RankedStats({ language, now, onBack }: {
       <PanelHeader language={language} title={title} onBack={onBack} />
       {data ? (
         <RankedStatsView data={data} language={language} now={now} loading={loading} retry={retry} />
-      ) : (
+      ) : loading ? <SyncStatus language={language} /> : (
         <div className="unavailable" role="status">
-          {loading ? t.loading : zh ? '暂时无法获取赛季数据' : 'Season stats unavailable'}
-          {!loading && <button onClick={retry}><RefreshCw size={14} />{t.retry}</button>}
+          {zh ? '暂时无法获取赛季数据' : 'Season stats unavailable'}
+          <button onClick={retry}><RefreshCw size={14} />{t.retry}</button>
         </div>
       )}
     </>
@@ -168,9 +169,7 @@ export function RankedStatsView({ language, data, loading, retry, now = Date.now
             {zh ? '云端抓取' : 'Fetched'} {localTime(data.fetchedAt, now)}
           </span>
         </p>
-        <button className="icon" aria-label={refresh} title={refresh} onClick={retry} disabled={loading}>
-          <RefreshCw size={16} className={loading ? 'spin' : ''} />
-        </button>
+        <SyncButton language={language} label={refresh} busy={loading} onSync={retry} />
       </footer>
     </section>
   );

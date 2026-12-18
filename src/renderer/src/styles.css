@@ -16,7 +16,7 @@
 body, h1, h2, p, ol { margin: 0; padding: 0; }
 body { overflow: hidden; }
 svg { flex: none; stroke-width: 1.8; }
-button, select {
+button {
   font: inherit;
   color: inherit;
   background: none;
@@ -25,15 +25,13 @@ button, select {
   border-radius: 7px;
   cursor: pointer;
   -webkit-app-region: no-drag;
-}
-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   transition: background-color .14s, color .14s;
 }
-button:hover:not(:disabled), select:hover { background-color: #ffffff14; }
+button:hover:not(:disabled) { background-color: #ffffff14; }
 button:active:not(:disabled) { background-color: #ffffff25; }
 button:disabled { opacity: .58; cursor: wait; }
 :focus-visible { outline: 2px solid #ff978d; outline-offset: -2px; }
@@ -274,20 +272,7 @@ h1:lang(en) {
 }
 h2 { flex: 1; font-size: 15px; font-weight: 600; }
 .panel-header h2 small { margin-left: 10px; color: var(--muted); font-size: 12px; font-weight: 400; }
-.filter {
-  display: flex;
-  align-items: center;
-  position: relative;
-}
-.filter select {
-  appearance: none;
-  padding: 5px 27px 6px 10px;
-  max-width: 154px;
-  background: #272f3a;
-  font-size: 13px;
-}
-.filter svg { position: absolute; right: 8px; pointer-events: none; }
-.schedule .map-list { padding-block: 0; }
+.schedule .map-list { padding-block: 0; animation: filter-results 160ms var(--ease); }
 .slot { gap: 8px; font-size: 13px; padding-right: 2px; }
 .slot .thumbnail { width: 36px; height: 24px; }
 .range {
@@ -455,5 +440,5 @@ h2 { flex: 1; font-size: 15px; font-weight: 600; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes appear { from { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::after { animation: none !important; transition: none !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

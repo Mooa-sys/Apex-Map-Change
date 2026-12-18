@@ -13,7 +13,7 @@ export const copy = {
     compact: '简洁模式', expand: '展开窗口', reveal: '显示地图小窗', dragHint: '拖动移动，双击展开',
     more: '更多', back: '返回', pin: '窗口置顶', minimize: '最小化到托盘', close: '关闭应用',
     language: '界面语言', refresh: '同步排位地图', refreshed: '已同步', unchanged: '已检查，暂无更新', failed: '同步失败',
-    checked: '上次检查', updated: '数据更新', retry: '重新同步', offline: '暂无有效日程', loading: '正在同步…',
+    checked: '上次检查', updated: '数据更新', retry: '重新同步', offline: '暂无有效日程', loading: '加载中…',
     cache: '缓存', source: '数据来源', syncHint: '云端每天北京时间 09:00 获取日程，点击检查更新'
   },
   en: {
@@ -25,7 +25,7 @@ export const copy = {
     compact: 'Compact mode', expand: 'Expand window', reveal: 'Show map widget', dragHint: 'Drag to move, double-click to expand',
     more: 'More', back: 'Back', pin: 'Always on top', minimize: 'Minimize to tray', close: 'Close app',
     language: 'Language', refresh: 'Sync ranked maps', refreshed: 'Synced', unchanged: 'Checked, no changes', failed: 'Sync failed',
-    checked: 'Checked', updated: 'Updated', retry: 'Try again', offline: 'Schedule unavailable', loading: 'Syncing…',
+    checked: 'Checked', updated: 'Updated', retry: 'Try again', offline: 'Schedule unavailable', loading: 'Loading…',
     cache: 'Cached', source: 'Source', syncHint: 'The server fetches the schedule daily at 09:00 Beijing time. Click to check for updates.'
   }
 };

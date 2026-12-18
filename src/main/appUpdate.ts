@@ -3,7 +3,7 @@ import { mkdtemp, open, rename, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { UpdateCheck } from '../shared/appUpdate';
 
-const REPO = 'Mooa-sys/apex-map-rotation-desktop-widget';
+const REPO = 'Mooa-sys/Apex-Map-Change';
 const RELEASES = `https://github.com/${REPO}/releases`;
 const API = `https://api.github.com/repos/${REPO}/releases/latest`;
 const VERSION = /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){2}$/;

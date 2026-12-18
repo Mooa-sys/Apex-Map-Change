@@ -1,13 +1,15 @@
 import {
-  CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Ellipsis, Languages,
-  Maximize2, Minimize2, Pin, RefreshCw, SquareArrowOutUpRight, Trophy, X
+  CalendarDays, ChevronLeft, ChevronRight, Ellipsis, Languages,
+  Maximize2, Minimize2, Pin, SquareArrowOutUpRight, Trophy, X
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { formatMapName, type DisplayLanguage } from '../../shared/mapRotation';
+import type { DisplayLanguage } from '../../shared/mapRotation';
 import { version } from '../../../package.json';
 import { RANKED_URL } from '../../shared/rankedSchedule';
 import { COMPACT_SIZE, DEFAULT_PINNED, EDGE_PEEK_SIZE, WINDOW_SIZE, type WindowLayout } from '../../shared/windowConfig';
 import { backgroundClass, MapCaption, MapDetails, MapList } from './MapDisplay';
+import { MapFilter } from './MapFilter';
+import { SyncButton, SyncStatus } from './SyncIndicator';
 import { IconButton, PanelHeader } from './PanelHeader';
 import { UpdateButton, useAppUpdate } from './AppUpdate';
 import { RankedStats } from './RankedStats';
@@ -82,6 +84,10 @@ export function App() {
   const entries = data?.upcoming ?? [];
   const maps = [...new Set(entries.map(entry => entry.map))];
   const selected = maps.includes(filter) ? filter : '';
+  const syncing = !data && (loading || refreshing);
+  useEffect(() => {
+    if (filter && !selected) setFilter('');
+  }, [filter, selected]);
 
   const open = useCallback((page: View, map = '') => {
     setFilter(map);
@@ -108,12 +114,15 @@ export function App() {
   }
 
   const hero = (
-    <section className={`hero ${backgroundClass(data?.current.map)}`} aria-label={t.current} aria-hidden={peeking}>
+    <section className={`hero ${syncing ? 'syncing' : backgroundClass(data?.current.map)}`} aria-label={t.current} aria-hidden={peeking}>
       <div className="drag-surface" {...(compact ? compactDrag(() => open('map'), t.dragHint) : {})}>
-        <MapCaption language={language} now={now} stale={stale} next={compact ? entries[0] : undefined}
-          reminder={compact && data ? reminders.nextReminder : undefined} />
-        <MapDetails current={data?.current} language={language} now={now}
-          loading={loading || (!data && refreshing)} retry={sync} />
+        {syncing ? <SyncStatus language={language} /> : (
+          <>
+            <MapCaption language={language} now={now} stale={stale} syncing={refreshing} next={compact ? entries[0] : undefined}
+              reminder={compact && data ? reminders.nextReminder : undefined} />
+            <MapDetails current={data?.current} language={language} now={now} retry={sync} />
+          </>
+        )}
       </div>
       <div className="tools">
         {compact ? (
@@ -144,23 +153,19 @@ export function App() {
               <MapList entries={entries.slice(0, 2)} now={now} language={language} reminders={reminders}
                 onChoose={name => open('schedule', name)} />
             )}
-            {!data && <div className="empty-list">Apex Legends Status</div>}
+            {!data && !syncing && <div className="empty-list">Apex Legends Status</div>}
           </>
         ) : view === 'stats' ? (
           <RankedStats language={language} now={now} onBack={() => open('map')} />
         ) : view === 'schedule' ? (
           <>
             <PanelHeader language={language} title={t.schedule} onBack={() => open('map')} minimize={false}>
-              <div className="filter">
-                <select aria-label={t.filter} value={selected} onChange={event => setFilter(event.target.value)}>
-                  <option value="">{t.all}</option>
-                  {maps.map(name => <option key={name} value={name}>{formatMapName(name, language)}</option>)}
-                </select>
-                <ChevronDown size={14} />
-              </div>
+              <MapFilter language={language} maps={maps} value={selected} onChange={setFilter} />
             </PanelHeader>
-            <MapList key={selected} entries={entries.filter(item => !selected || item.map === selected)}
-              now={now} language={language} reminders={reminders} />
+            {syncing ? <SyncStatus language={language} /> : (
+              <MapList key={selected} entries={entries.filter(item => !selected || item.map === selected)}
+                now={now} language={language} reminders={reminders} />
+            )}
           </>
         ) : (
           <>
@@ -180,7 +185,7 @@ export function App() {
               }}
               language={language} setLanguage={lang => { setLanguage(lang); setMessage(''); }}
               now={now} checkedAt={checkedAt} fetchedAt={data?.fetchedAt}
-              stale={stale} sync={sync} refreshing={refreshing}
+              stale={stale} sync={sync} refreshing={refreshing || loading}
             />
           </>
         )}
@@ -248,9 +253,7 @@ function Settings({ update, pinned, togglePin, language, setLanguage, now, check
           <a href={RANKED_URL} target="_blank" rel="noreferrer" title={t.source}>Apex Legends Status ↗</a>
           <p className={stale ? 'stale' : ''}>{syncSummary(language, now, checkedAt, fetchedAt)}</p>
         </div>
-        <button className="icon" aria-label={t.refresh} title={t.syncHint} disabled={refreshing} onClick={sync}>
-          <RefreshCw size={16} className={refreshing ? 'spin' : ''} />
-        </button>
+        <SyncButton language={language} label={t.refresh} hint={t.syncHint} busy={refreshing} onSync={sync} />
       </div>
       {desktop && (
         <div className="app-actions">

@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppUpdateService } from '../src/main/appUpdate';
 
-const releases = 'https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases';
+const releases = 'https://github.com/Mooa-sys/Apex-Map-Change/releases';
 const version = '3.10.0';
 const name = 'Apex-Map-Change-Setup-3.10.0-x64.exe';
 const url = `${releases}/download/v${version}/${name}`;
@@ -38,7 +38,7 @@ describe('on-demand GitHub updates', () => {
     expect(await checking).toEqual({ status: 'available', version });
     expect(request).toHaveBeenCalledTimes(1);
     expect(request).toHaveBeenCalledWith(
-      'https://api.github.com/repos/Mooa-sys/apex-map-rotation-desktop-widget/releases/latest',
+      'https://api.github.com/repos/Mooa-sys/Apex-Map-Change/releases/latest',
       expect.objectContaining({ redirect: 'error', credentials: 'omit', signal: expect.any(AbortSignal) })
     );
     await expect(service.download('../other.exe')).rejects.toThrow();

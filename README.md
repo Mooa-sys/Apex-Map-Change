@@ -6,9 +6,9 @@
 
 <p align="center"><strong>现在排位打哪张图？想玩的那张还要等多久？</strong></p>
 <p align="center">
-  <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/Apex-Map-Change-Setup-3.0.4-x64.exe"><strong>下载 Windows 安装版</strong></a>
-  · <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/Apex-Map-Change-3.0.4-Windows-x64.zip">免安装 ZIP</a>
-  · <a href="https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/tag/v3.0.4">v3.0.4 发布说明</a>
+  <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.5/Apex-Map-Change-Setup-3.0.5-x64.exe"><strong>下载 Windows 安装版</strong></a>
+  · <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.5/Apex-Map-Change-3.0.5-Windows-x64.zip">免安装 ZIP</a>
+  · <a href="https://github.com/Mooa-sys/Apex-Map-Change/releases/tag/v3.0.5">v3.0.5 发布说明</a>
 </p>
 
 ## 产品介绍
@@ -31,14 +31,14 @@ Apex Map Change 是一款放在 Windows 桌面上的 **Apex Legends 排位地图
 
 | 选择 | 使用方式 |
 | --- | --- |
-| [安装版 EXE](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/Apex-Map-Change-Setup-3.0.4-x64.exe) | 适合长期使用。跟随向导选择安装位置和桌面快捷方式，之后可从开始菜单启动。 |
-| [免安装 ZIP](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/Apex-Map-Change-3.0.4-Windows-x64.zip) | 完整解压到一个新目录，双击其中的 `Apex Map Change.exe`。请保留同目录下的资源文件。 |
+| [安装版 EXE](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.5/Apex-Map-Change-Setup-3.0.5-x64.exe) | 适合长期使用。跟随向导选择安装位置和桌面快捷方式，之后可从开始菜单启动。 |
+| [免安装 ZIP](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.5/Apex-Map-Change-3.0.5-Windows-x64.zip) | 完整解压到一个新目录，双击其中的 `Apex Map Change.exe`。请保留同目录下的资源文件。 |
 
-**从旧版升级**　已安装 v3.0.0 的用户可直接运行上方的新版安装向导。向导会沿用已安装目录，点击「开始更新」后自动关闭该目录中正在运行的小组件，包括隐藏在托盘里的窗口。若程序未能正常退出，向导会暂停更新并提示重试。使用免安装版时，请先退出旧程序，再解压新版 ZIP 或改用安装版。
+**从旧版升级**　已安装 v3.0.0 或 v3.0.4 的用户可直接运行上方的新版安装向导。向导会沿用已安装目录，点击「开始更新」后自动关闭该目录中正在运行的小组件，包括隐藏在托盘里的窗口。若程序未能正常退出，向导会暂停更新并提示重试。使用免安装版时，请先退出旧程序，再解压新版 ZIP 或改用安装版。
 
-**检查更新**　v3.0.4 起，在「更多」底部点击「检查更新」即可查询 [GitHub 最新正式版](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/latest)。有新版时，点击「下载 v…」获取 Windows x64 安装包。下载期间可以返回地图，校验 SHA-256 通过后会打开安装向导。取消向导会保留正在运行的小组件。下载需要能访问 GitHub 及其发布文件服务。
+**检查更新**　v3.0.4 起，在「更多」底部点击「检查更新」即可查询 [GitHub 最新正式版](https://github.com/Mooa-sys/Apex-Map-Change/releases/latest)。有新版时，点击「下载 v…」获取 Windows x64 安装包。下载期间可以返回地图，校验 SHA-256 通过后会打开安装向导。取消向导会保留正在运行的小组件。下载需要能访问 GitHub 及其发布文件服务。
 
-本版未做代码签名。发布页提供 [SHA-256 校验文件](https://github.com/Mooa-sys/apex-map-rotation-desktop-widget/releases/download/v3.0.4/SHA256SUMS.txt)，可用 PowerShell 的 `Get-FileHash` 核对下载文件。
+本版未做代码签名。发布页提供 [SHA-256 校验文件](https://github.com/Mooa-sys/Apex-Map-Change/releases/download/v3.0.5/SHA256SUMS.txt)，可用 PowerShell 的 `Get-FileHash` 核对下载文件。
 
 <details>
 <summary>查看安装向导</summary>
@@ -50,7 +50,7 @@ Apex Map Change 是一款放在 Windows 桌面上的 **Apex Legends 排位地图
 ## 找到想玩的场次
 
 1. **看轮换。** 首页显示当前地图的结束时间和剩余时长。点击右上角日历查看已发布的全部场次，结束时间旁的 `+1` 表示跨到第二天。
-2. **按地图筛选。** 点击首页下方任意一张地图，或在日历右上角选择地图，查看它接下来的出场时间。
+2. **按地图筛选。** 点击首页下方任意一张地图，或在日历右上角选择地图，查看它接下来的出场时间。展开筛选菜单后，可以用方向键选择地图，按 Enter 确认，按 Esc 收起。
 3. **设置提醒。** 点击场次旁的铃铛，再点一次即可取消。请允许 Windows 通知并保持小组件运行，最小化到托盘后仍可接收提醒。退出程序会清除本次设置的提醒。日程调整时，已不匹配的提醒会自动取消。
 
 ## 放到桌面一侧

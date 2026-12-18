@@ -2,6 +2,7 @@ import { Bell, BellRing, Check, Clock3, RefreshCw } from 'lucide-react';
 import { getApexMapByName } from '../../shared/mapConfig';
 import { formatDay, formatMapName, type DisplayLanguage, type RotationEntry } from '../../shared/mapRotation';
 import { copy } from './language';
+import { SyncMark } from './SyncIndicator';
 import type { useReminders } from './useReminders';
 
 export function backgroundClass(map?: string) {
@@ -26,17 +27,19 @@ function remainingLabel(ms: number, language: DisplayLanguage) {
 type DisplayProps = { language: DisplayLanguage; now: number };
 type ReminderControls = ReturnType<typeof useReminders>;
 
-export function MapCaption({ next, reminder, language, now, stale }: DisplayProps & {
+export function MapCaption({ next, reminder, language, now, stale, syncing }: DisplayProps & {
   next?: RotationEntry;
   reminder?: RotationEntry;
   stale: boolean;
+  syncing: boolean;
 }) {
   const t = copy[language];
   const target = reminder ?? next;
   const when = target && timeLabel(target.startMs, target.start, now, language);
   return (
     <span className="caption">
-      {reminder ? <BellRing className="armed" size={14} /> : <img src="./mark.svg" alt="" draggable="false" />}
+      {reminder ? <BellRing className="armed" size={14} /> :
+        syncing ? <SyncMark /> : <img src="./mark.svg" alt="" draggable="false" />}
       <span>
         {target ? (
           <>{!reminder && t.next + ' · '}{formatMapName(target.map, language)}</>
@@ -48,17 +51,16 @@ export function MapCaption({ next, reminder, language, now, stale }: DisplayProp
   );
 }
 
-export function MapDetails({ current, language, now, loading, retry }: DisplayProps & {
+export function MapDetails({ current, language, now, retry }: DisplayProps & {
   current?: RotationEntry;
-  loading: boolean;
   retry: () => void;
 }) {
   const t = copy[language];
   if (!current) {
     return (
       <div className="unavailable" role="status">
-        <strong>{loading ? t.loading : t.offline}</strong>
-        {!loading && <button onClick={retry}><RefreshCw size={14} />{t.retry}</button>}
+        <strong>{t.offline}</strong>
+        <button onClick={retry}><RefreshCw size={14} />{t.retry}</button>
       </div>
     );
   }
